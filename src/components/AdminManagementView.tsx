@@ -3931,13 +3931,13 @@ ST003,Pengajian Am,Cik Siti Sarah Binti Razak,Pensyarah,013-5558899,siti.sarah@k
         </div>
       </div>
 
-      {/* SECTION: ACADEMIC EXEMPTIONS (STUDY WEEK) */}
+      {/* SECTION: ACADEMIC EXEMPTIONS (PENGECUALIAN SLOT) */}
       <div className="bg-white rounded-2xl p-6 shadow-md border border-slate-200 space-y-6">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
           <div>
             <div className="flex items-center gap-2 text-slate-900 font-extrabold text-lg">
               <span className="text-xl">📚</span>
-              <h3>Pengecualian Jadual Hakiki (Study Week)</h3>
+              <h3>Pengecualian Slot - Dibenarkan untuk tempahan</h3>
               {exemptionList.filter(e => e.active).length > 0 && (
                 <span className="bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold px-2 py-0.5 rounded-full">
                   {exemptionList.filter(e => e.active).length} Aktif
@@ -4008,7 +4008,7 @@ ST003,Pengajian Am,Cik Siti Sarah Binti Razak,Pensyarah,013-5558899,siti.sarah@k
                   setExemptionTitle(e.target.value);
                   setIsUserEditedTitle(true);
                 }}
-                placeholder="Contoh: Study Week Semester Nov 2026"
+                placeholder="Contoh: Pengecualian Slot Selepas Peperiksaan"
                 className="w-full text-xs font-medium px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white"
                 required
               />
@@ -4389,7 +4389,7 @@ ST003,Pengajian Am,Cik Siti Sarah Binti Razak,Pensyarah,013-5558899,siti.sarah@k
               <textarea
                 value={exemptionReason}
                 onChange={e => setExemptionReason(e.target.value)}
-                placeholder="Contoh: Minggu ulangkaji akhir semester, tiada kelas berjadual hakiki. Tempahan adhoc dibuka."
+                placeholder="Contoh: Tiada kelas berjadual hakiki pada tempoh ini. Tempahan adhoc dibenarkan."
                 rows={2}
                 className="w-full text-xs font-medium px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white"
               />
@@ -4561,9 +4561,9 @@ ST003,Pengajian Am,Cik Siti Sarah Binti Razak,Pensyarah,013-5558899,siti.sarah@k
           {exemptionList.length === 0 ? (
             <div className="text-center py-8 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
               <Calendar className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-              <p className="text-xs font-bold text-slate-600">Tiada Pengecualian Jadual Hakiki Ditetapkan</p>
+              <p className="text-xs font-bold text-slate-600">Tiada Pengecualian Slot Ditetapkan</p>
               <p className="text-[11px] text-slate-400 mt-1 max-w-sm mx-auto">
-                Borang di atas boleh digunakan untuk menetapkan tempoh Study Week supaya pensyarah boleh menempah bilik kuliah.
+                Borang di atas boleh digunakan untuk menetapkan tempoh Pengecualian Slot supaya ruang dibenarkan untuk tempahan.
               </p>
             </div>
           ) : (

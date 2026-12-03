@@ -446,7 +446,7 @@ export const RoomAvailabilityMatrix: React.FC<RoomAvailabilityMatrixProps> = ({
         </div>
       </div>
 
-      {/* STUDY WEEK ACTIVE EXEMPTION BANNER */}
+      {/* PENGECUALIAN SLOT ACTIVE EXEMPTION BANNER */}
       {(() => {
         const activeEx = getExemptionForDate(selectedDate, exemptions);
         if (!activeEx) return null;
@@ -461,11 +461,11 @@ export const RoomAvailabilityMatrix: React.FC<RoomAvailabilityMatrixProps> = ({
                   AKTIF
                 </span>
                 <h3 className="text-xs sm:text-sm font-extrabold text-white tracking-tight shrink-0">
-                  Study Week | {formatCleanDateRange(activeEx.startDate, activeEx.endDate)}
+                  Pengecualian Slot | {formatCleanDateRange(activeEx.startDate, activeEx.endDate)}
                 </h3>
                 <span className="text-emerald-300/60 font-bold shrink-0">•</span>
                 <p className="text-[11px] sm:text-xs text-emerald-100/90 font-medium shrink-0">
-                  Slot Available For Booking
+                  Dibenarkan untuk tempahan
                 </p>
               </div>
               <div className="text-[11px] text-emerald-100 bg-emerald-700/60 px-2.5 py-1 rounded-lg border border-emerald-400/30 font-medium shrink-0">

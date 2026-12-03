@@ -61,12 +61,12 @@ function runExemptionDateTests() {
   assert.deepEqual(summary, { totalDays: 14, weekdays: 10, weekendDays: 4 }, '14 days range has 10 weekdays and 4 weekend days');
   console.log('✔ Test 6 PASSED: summarizeRange verified.');
 
-  // 7. buildAutoTitle merentasi bulan: '2026-11-30' hingga '2026-12-06' => "Study Week 30 Nov - 6 Des 2026"
+  // 7. buildAutoTitle merentasi bulan: '2026-11-30' hingga '2026-12-06' => "Pengecualian Slot 30 Nov - 6 Des 2026"
   const titleCrossMonth = buildAutoTitle('2026-11-30', '2026-12-06');
-  assert.equal(titleCrossMonth, 'Study Week 30 Nov - 6 Des 2026', 'Auto title cross month matches required format');
+  assert.equal(titleCrossMonth, 'Pengecualian Slot 30 Nov - 6 Des 2026', 'Auto title cross month matches required format');
 
   const titleSameMonth = buildAutoTitle('2026-11-09', '2026-11-22');
-  assert.equal(titleSameMonth, 'Study Week 9-22 Nov 2026', 'Auto title same month matches required format');
+  assert.equal(titleSameMonth, 'Pengecualian Slot 9-22 Nov 2026', 'Auto title same month matches required format');
   console.log('✔ Test 7 PASSED: buildAutoTitle formatting verified.');
 
   // 8. Sanitize AcademicExemption for Firestore (must NEVER contain undefined fields)

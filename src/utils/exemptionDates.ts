@@ -146,13 +146,13 @@ export function summarizeRange(
 
 /**
  * Menjana tajuk automatik:
- * Contoh sama bulan: "Study Week 9-22 Nov 2026"
- * Contoh merentasi bulan: "Study Week 30 Nov - 6 Des 2026"
- * Contoh merentasi tahun: "Study Week 28 Des 2026 - 10 Jan 2027"
+ * Contoh sama bulan: "Pengecualian Slot 9-22 Nov 2026"
+ * Contoh merentasi bulan: "Pengecualian Slot 30 Nov - 6 Des 2026"
+ * Contoh merentasi tahun: "Pengecualian Slot 28 Des 2026 - 10 Jan 2027"
  */
 export function buildAutoTitle(start: string, end: string): string {
   if (!start || !end || end < start) {
-    return 'Study Week';
+    return 'Pengecualian Slot';
   }
   const s = parseDateParts(start);
   const e = parseDateParts(end);
@@ -162,11 +162,11 @@ export function buildAutoTitle(start: string, end: string): string {
 
   if (s.year === e.year) {
     if (s.month === e.month) {
-      return `Study Week ${s.day}-${e.day} ${sMonth} ${s.year}`;
+      return `Pengecualian Slot ${s.day}-${e.day} ${sMonth} ${s.year}`;
     }
-    return `Study Week ${s.day} ${sMonth} - ${e.day} ${eMonth} ${s.year}`;
+    return `Pengecualian Slot ${s.day} ${sMonth} - ${e.day} ${eMonth} ${s.year}`;
   }
-  return `Study Week ${s.day} ${sMonth} ${s.year} - ${e.day} ${eMonth} ${e.year}`;
+  return `Pengecualian Slot ${s.day} ${sMonth} ${s.year} - ${e.day} ${eMonth} ${e.year}`;
 }
 
 /**

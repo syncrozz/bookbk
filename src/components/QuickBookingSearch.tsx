@@ -426,7 +426,7 @@ export const QuickBookingSearch: React.FC<QuickBookingSearchProps> = ({
                     {singleCheck.academicExemption && (
                       <div className="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-900 border border-emerald-300 px-3 py-1 rounded-full text-xs font-bold shadow-xs">
                         <span>📚</span>
-                        <span>Dikecualikan daripada jadual hakiki (Study Week)</span>
+                        <span>Pengecualian Slot - Dibenarkan untuk tempahan</span>
                       </div>
                     )}
                   </div>

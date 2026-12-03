@@ -396,7 +396,7 @@ export function findSmartAlternatives(
 
 export function formatWhatsAppMessage(booking: AdHocBooking): string {
   const statusEmoji = booking.status === 'CONFIRMED' ? '🟢 CONFIRMED' : booking.status === 'REJECTED' ? '🔴 REJECTED' : '🟡 PENDING';
-  const exemptionLine = booking.academicExemptionId ? '\n📚 *Nota:* Jadual hakiki dikecualikan (Study Week)' : '';
+  const exemptionLine = booking.academicExemptionId ? '\n📚 *Nota:* Pengecualian Slot - Dibenarkan untuk tempahan' : '';
   const text = `*TEMPAHAN RUANG*
 ━━━━━━━━━━━━━━━━━━━━━
 📌 *ID Tempahan:* ${booking.id}

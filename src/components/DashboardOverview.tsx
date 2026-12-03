@@ -192,7 +192,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   </h3>
                   <span className="text-emerald-400/60 font-bold shrink-0">•</span>
                   <p className="text-[11px] sm:text-xs text-emerald-200/90 shrink-0">
-                    Slot Available For Booking
+                    Dibenarkan untuk tempahan
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -233,7 +233,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     </h3>
                     <span className="text-emerald-400/60 font-bold shrink-0">•</span>
                     <p className="text-[11px] sm:text-xs text-emerald-200/80 shrink-0">
-                      Slot Available For Booking
+                      Dibenarkan untuk tempahan
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">

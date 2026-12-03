@@ -735,7 +735,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     </div>
                     {ds.academicExemption && ds.isAvailable && (
                       <span className="text-[9px] bg-emerald-200 text-emerald-950 px-1.5 py-0.5 rounded font-bold mt-1 inline-block self-start">
-                        📚 Study Week
+                        📚 Pengecualian Slot
                       </span>
                     )}
                   </div>
@@ -755,7 +755,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             <div className="bg-emerald-950/80 border border-emerald-500/60 rounded-lg p-2.5 flex items-center gap-2 text-emerald-200 text-xs">
               <span className="text-base">📚</span>
               <span>
-                <strong className="font-bold text-emerald-300">Dikecualikan daripada jadual hakiki (Study Week):</strong> Slot jadual hakiki tidak menghalang tempahan pada tempoh ini.
+                <strong className="font-bold text-emerald-300">Pengecualian Slot - Dibenarkan untuk tempahan:</strong> Slot jadual hakiki tidak menghalang tempahan pada tempoh ini.
               </span>
             </div>
           )}

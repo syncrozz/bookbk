@@ -108,7 +108,7 @@ export const AcademicScheduleView: React.FC<AcademicScheduleViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* STUDY WEEK NOTICE BANNER - MINIMAL & SHARP */}
+      {/* PENGECUALIAN SLOT NOTICE BANNER - MINIMAL & SHARP */}
       {activeNow && (
         <div className="bg-emerald-600 text-white px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl shadow-xs border border-emerald-500 overflow-x-auto scrollbar-thin animate-in fade-in">
           <div className="flex items-center justify-between gap-3 whitespace-nowrap min-w-max">
@@ -120,11 +120,11 @@ export const AcademicScheduleView: React.FC<AcademicScheduleViewProps> = ({
                 AKTIF
               </span>
               <h3 className="text-xs sm:text-sm font-extrabold text-white tracking-tight shrink-0">
-                Study Week | {formatCleanDateRange(activeNow.startDate, activeNow.endDate)}
+                Pengecualian Slot | {formatCleanDateRange(activeNow.startDate, activeNow.endDate)}
               </h3>
               <span className="text-emerald-300/60 font-bold shrink-0">•</span>
               <p className="text-[11px] sm:text-xs text-emerald-100/90 font-medium shrink-0">
-                Slot Available For Booking
+                Dibenarkan untuk tempahan
               </p>
             </div>
             {activeNow.scope && (
@@ -146,11 +146,11 @@ export const AcademicScheduleView: React.FC<AcademicScheduleViewProps> = ({
               AKAN DATANG
             </span>
             <h3 className="text-xs sm:text-sm font-extrabold text-emerald-950 tracking-tight shrink-0">
-              Study Week | {formatCleanDateRange(upcoming.startDate, upcoming.endDate)}
+              Pengecualian Slot | {formatCleanDateRange(upcoming.startDate, upcoming.endDate)}
             </h3>
             <span className="text-emerald-400 font-bold shrink-0">•</span>
             <p className="text-[11px] sm:text-xs text-emerald-800/90 font-medium shrink-0">
-              Slot Available For Booking
+              Dibenarkan untuk tempahan
             </p>
           </div>
         </div>
