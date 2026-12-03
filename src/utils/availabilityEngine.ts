@@ -182,14 +182,14 @@ export function validateExemptionInput(
       if (input.id && ex.id === input.id) continue;
       if (!ex.active) continue;
       if (startDate <= ex.endDate && endDate >= ex.startDate) {
-        warnings.push(`Tempoh ini bertindih dengan pengecualian aktif sedia ada: "${ex.title}" (${ex.startDate} hingga ${ex.endDate}).`);
+        warnings.push(`Tempoh ini bertindih dengan pengecualian aktif sedia ada: "${ex.title}" (${formatDateDMY(ex.startDate)} hingga ${formatDateDMY(ex.endDate)}).`);
       }
     }
 
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     if (startDate < todayStr) {
-      warnings.push(`Tarikh mula (${startDate}) adalah tarikh yang sudah berlalu.`);
+      warnings.push(`Tarikh mula (${formatDateDMY(startDate)}) adalah tarikh yang sudah berlalu.`);
     }
   }
 
@@ -249,7 +249,7 @@ export function checkRoomAvailability(
 
   if (block) {
     const isExam = block.category === 'EXAM' || block.title.toLowerCase().includes('peperiksaan');
-    const rangeText = block.endDate && block.endDate !== block.date ? ` [${block.date} – ${block.endDate}]` : '';
+    const rangeText = block.endDate && block.endDate !== block.date ? ` [${formatDateDMY(block.date)} – ${formatDateDMY(block.endDate)}]` : '';
     return {
       roomId: room.id,
       room,
@@ -401,7 +401,7 @@ export function formatWhatsAppMessage(booking: AdHocBooking): string {
 ━━━━━━━━━━━━━━━━━━━━━
 📌 *ID Tempahan:* ${booking.id}
 🏫 *Ruang:* ${booking.roomName} (${booking.roomId})
-📅 *Tarikh:* ${booking.date} (${getMalayDayOfWeek(booking.date)})
+📅 *Tarikh:* ${formatDateDMY(booking.date)} (${getMalayDayOfWeek(booking.date)})
 🕐 *Masa:* ${booking.startTime} - ${booking.endTime}
 👤 *Pemohon:* ${booking.applicantName} (${booking.applicantRole})
 🎯 *Tujuan:* ${booking.purposeCategory} - ${booking.title}
@@ -415,6 +415,15 @@ _Mesej ini dijana secara automatik_`;
 export function generateWhatsAppLink(booking: AdHocBooking): string {
   const msg = formatWhatsAppMessage(booking);
   return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+}
+
+export function formatDateDMY(dateStr: string): string {
+  if (!dateStr) return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (match) {
+    return `${match[3]}-${match[2]}-${match[1]}`;
+  }
+  return dateStr;
 }
 
 export function formatDateMalay(dateStr: string): string {

@@ -8,6 +8,7 @@ import {
   AcademicExemption
 } from '../types';
 import { 
+  formatDateDMY,
   formatDateMalay, 
   getMalayDayOfWeek,
   exportBookingsToCSV,
@@ -3530,7 +3531,7 @@ ST003,Pengajian Am,Cik Siti Sarah Binti Razak,Pensyarah,013-5558899,siti.sarah@k
                           <td className="p-2 text-slate-800">{b.title}</td>
                           <td className="p-2 font-mono">{b.category}</td>
                           <td className="p-2 font-mono">
-                            {b.endDate && b.endDate !== b.date ? `${b.date} → ${b.endDate}` : b.date}
+                            {b.endDate && b.endDate !== b.date ? `${formatDateDMY(b.date)} → ${formatDateDMY(b.endDate)}` : formatDateDMY(b.date)}
                           </td>
                           <td className="p-2 font-mono">{b.startTime}–{b.endTime}</td>
                         </tr>
@@ -3894,10 +3895,10 @@ ST003,Pengajian Am,Cik Siti Sarah Binti Razak,Pensyarah,013-5558899,siti.sarah@k
                         <td className="p-2.5 font-mono text-slate-700">
                           {b.endDate && b.endDate !== b.date ? (
                             <span className="font-semibold text-slate-900">
-                              {b.date} &rarr; {b.endDate}
+                              {formatDateDMY(b.date)} &rarr; {formatDateDMY(b.endDate)}
                             </span>
                           ) : (
-                            <span>{b.date}</span>
+                            <span>{formatDateDMY(b.date)}</span>
                           )}
                         </td>
                         <td className="p-2.5 font-mono text-slate-600">
@@ -4600,7 +4601,7 @@ ST003,Pengajian Am,Cik Siti Sarah Binti Razak,Pensyarah,013-5558899,siti.sarah@k
                           {ex.title}
                         </h5>
                         <p className="text-[11px] text-slate-500 mt-0.5 font-mono">
-                          {ex.startDate} hingga {ex.endDate}
+                          {formatDateDMY(ex.startDate)} hingga {formatDateDMY(ex.endDate)}
                         </p>
                       </div>
 
@@ -4721,7 +4722,7 @@ ST003,Pengajian Am,Cik Siti Sarah Binti Razak,Pensyarah,013-5558899,siti.sarah@k
 
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-950 space-y-2">
                 <p className="font-semibold leading-relaxed">
-                  Pensyarah akan dapat menempah bilik pada <strong>{pendingExemptionToSave.startDate}</strong> hingga <strong>{pendingExemptionToSave.endDate}</strong> walaupun ada jadual hakiki. Teruskan?
+                  Pensyarah akan dapat menempah bilik pada <strong>{formatDateDMY(pendingExemptionToSave.startDate)}</strong> hingga <strong>{formatDateDMY(pendingExemptionToSave.endDate)}</strong> walaupun ada jadual hakiki. Teruskan?
                 </p>
                 <div className="text-[11px] text-amber-800 space-y-0.5 pt-1 border-t border-amber-200">
                   <p>• Skop: <strong>{pendingExemptionToSave.scope}</strong></p>
@@ -5128,7 +5129,7 @@ ST003,Pengajian Am,Cik Siti Sarah Binti Razak,Pensyarah,013-5558899,siti.sarah@k
                           </span>
                         </td>
                         <td className="p-2.5 whitespace-nowrap text-slate-700">
-                          <div className="font-semibold text-slate-900">{b.date}</div>
+                          <div className="font-semibold text-slate-900">{formatDateDMY(b.date)}</div>
                           <div className="text-[10px] text-slate-500 font-mono">{b.startTime} – {b.endTime}</div>
                         </td>
                         <td className="p-2.5 text-slate-800">

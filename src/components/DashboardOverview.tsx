@@ -15,6 +15,7 @@ import {
   getConfirmedBookingsForMonth,
   CalendarMonthBounds
 } from '../utils/monthlyBookings';
+import { formatDateDMY } from '../utils/availabilityEngine';
 import { 
   CalendarDays, 
   Building2, 
@@ -337,7 +338,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 </div>
                 <div className="font-bold text-slate-900">{b.roomName}</div>
                 <div className="text-slate-600 text-[11px]">
-                  {b.date} • {b.startTime} - {b.endTime}
+                  {formatDateDMY(b.date)} • {b.startTime} - {b.endTime}
                 </div>
                 <div className="text-slate-500 text-[10px] truncate">
                   Pemohon: {b.applicantName} ({b.department})

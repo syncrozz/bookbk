@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AdHocBooking, BookingStatus, StaffUser } from '../types';
-import { formatDateMalay, formatWhatsAppMessage, generateWhatsAppLink, exportBookingsToCSV } from '../utils/availabilityEngine';
+import { formatDateDMY, formatDateMalay, formatWhatsAppMessage, generateWhatsAppLink, exportBookingsToCSV } from '../utils/availabilityEngine';
 import { verifyStaffCredentials } from '../lib/firebase';
 import { INITIAL_STAFF_DATA } from '../data/staffData';
 import { matchStaffByEmail } from '../utils/staff-matcher';
@@ -739,7 +739,7 @@ export const MyBookingsView: React.FC<MyBookingsViewProps> = ({
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 space-y-1">
               <div><strong>ID Tempahan:</strong> <span className="font-mono font-bold text-slate-900">{targetCancelBooking.id}</span></div>
               <div><strong>Ruang:</strong> {targetCancelBooking.roomName}</div>
-              <div><strong>Tarikh & Masa:</strong> {targetCancelBooking.date} ({targetCancelBooking.startTime} - {targetCancelBooking.endTime})</div>
+              <div><strong>Tarikh & Masa:</strong> {formatDateDMY(targetCancelBooking.date)} ({targetCancelBooking.startTime} - {targetCancelBooking.endTime})</div>
               <div><strong>Pemohon Rasmi:</strong> {targetCancelBooking.applicantName} {targetCancelBooking.applicantEmail ? `(${targetCancelBooking.applicantEmail})` : ''}</div>
             </div>
 

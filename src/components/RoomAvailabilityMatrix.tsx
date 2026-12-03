@@ -11,6 +11,7 @@ import {
 import { verifyAdminPin } from '../lib/firebase';
 import { 
   checkRoomAvailability, 
+  formatDateDMY,
   formatDateMalay, 
   getMalayDayOfWeek, 
   calculateDurationText,
@@ -1015,7 +1016,7 @@ export const RoomAvailabilityMatrix: React.FC<RoomAvailabilityMatrixProps> = ({
                         )}
                         <div className="pt-2 text-[11px] text-slate-300 flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-800">
                           {block?.endDate && (
-                            <div><span className="text-slate-400">Tempoh:</span> <strong>{block.date} &rarr; {block.endDate}</strong></div>
+                            <div><span className="text-slate-400">Tempoh:</span> <strong>{formatDateDMY(block.date)} &rarr; {formatDateDMY(block.endDate)}</strong></div>
                           )}
                           <div><span className="text-slate-400">Waktu:</span> <strong>{block?.startTime} – {block?.endTime}</strong></div>
                           {block?.createdBy && (
