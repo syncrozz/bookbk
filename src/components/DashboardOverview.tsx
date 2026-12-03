@@ -257,10 +257,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         return null;
       })()}
 
-      {/* PEPERIKSAAN AKHIR CARD — MINIMAL STATUS CARD (SIMPLE & SHARP) */}
+      {/* SEKATAN INSTITUSI CARD — MINIMAL STATUS CARD (SIMPLE & SHARP) */}
       {institutionalBlocks.length > 0 && (() => {
-        const examBlocks = institutionalBlocks.filter(b => b.category === 'EXAM' || b.title?.toLowerCase().includes('peperiksaan') || b.reason?.toLowerCase().includes('peperiksaan'));
-        const activeBlocks = examBlocks.length > 0 ? examBlocks : institutionalBlocks;
+        const activeBlocks = institutionalBlocks;
         const uniqueLockedRoomIds = Array.from(new Set(activeBlocks.map(b => b.roomId)));
         const lockedRoomsCount = uniqueLockedRoomIds.length || activeBlocks.length;
 
@@ -291,7 +290,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   {lockedRoomsCount} RUANG DIKUNCI
                 </span>
                 <h3 className="text-xs sm:text-sm font-extrabold text-white tracking-tight shrink-0">
-                  Peperiksaan Akhir
+                  Sekatan Institusi
                 </h3>
                 <span className="text-rose-400/60 font-bold shrink-0">•</span>
                 <span className="text-[11px] sm:text-xs text-rose-200/90 font-medium shrink-0">
