@@ -134,7 +134,7 @@ export const Header: React.FC<HeaderProps> = ({
                   setCurrentUser(null);
                   setIsLoginModalOpen(false);
                 }}
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white rounded-xl text-xs font-bold shadow-md shadow-orange-950/40 transition cursor-pointer"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-red-600 hover:bg-red-700 active:bg-red-800 text-white rounded-xl text-xs font-bold shadow-md shadow-red-950/40 transition cursor-pointer"
                 title={`Log keluar daripada ${currentUser.applicantName} (kembali ke default view)`}
               >
                 <LogOut className="w-3.5 h-3.5" />

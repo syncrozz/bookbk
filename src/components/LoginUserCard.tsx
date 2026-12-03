@@ -226,7 +226,7 @@ export const LoginUserCard: React.FC<LoginUserCardProps> = ({
             <button
               type="button"
               onClick={handleLogout}
-              className="py-2 px-3 bg-rose-950/60 hover:bg-rose-900/80 active:bg-rose-900 border border-rose-800/60 rounded-xl text-xs font-semibold text-rose-200 transition cursor-pointer text-center flex items-center justify-center gap-1.5"
+              className="py-2 px-3 bg-red-600 hover:bg-red-700 active:bg-red-800 border border-red-500 rounded-xl text-xs font-bold text-white transition cursor-pointer text-center flex items-center justify-center gap-1.5"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Log Keluar</span>

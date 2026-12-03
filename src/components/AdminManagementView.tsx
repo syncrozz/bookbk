@@ -1761,10 +1761,10 @@ ST003,Pengajian Am,Cik Siti Sarah Binti Razak,Pensyarah,013-5558899,siti.sarah@k
               <button
                 id="btn-admin-panel-logout"
                 onClick={onLogoutAdmin}
-                className="bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 font-bold border border-amber-400 text-xs py-2 px-3.5 rounded-xl transition flex items-center gap-2 cursor-pointer shadow-md shadow-amber-950/20"
+                className="bg-red-600 hover:bg-red-700 active:bg-red-800 text-white font-bold border border-red-500 text-xs py-2 px-3.5 rounded-xl transition flex items-center gap-2 cursor-pointer shadow-md shadow-red-950/30"
                 title="Log keluar dari mod admin dan kembali ke paparan utama"
               >
-                <LogOut className="w-3.5 h-3.5 text-slate-950" />
+                <LogOut className="w-3.5 h-3.5 text-white" />
                 <span>Log Keluar Admin</span>
               </button>
             )}
