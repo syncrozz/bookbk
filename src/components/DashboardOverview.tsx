@@ -120,9 +120,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <h1 className="text-base sm:text-lg font-bold text-white tracking-tight leading-snug shrink-0">
                 Pengurusan Ruang KPMBP
               </h1>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/20 shrink-0">
-                Sesi 2 2026/2027
-              </span>
             </div>
           </div>
 
@@ -171,7 +168,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </div>
       </div>
 
-      {/* STUDY WEEK EXEMPTION CARD — MINIMAL STATUS CARD (SIMPLE & SHARP) */}
+      {/* PENGECUALIAN SLOT CARD — MINIMAL STATUS CARD (SIMPLE & SHARP) */}
       {(() => {
         if (!exemptions || exemptions.length === 0) return null;
         const now = new Date();
@@ -191,7 +188,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     AKTIF
                   </span>
                   <h3 className="text-xs sm:text-sm font-extrabold text-white tracking-tight shrink-0">
-                    Study Week | {dateRange}
+                    Pengecualian Slot | {dateRange}
                   </h3>
                   <span className="text-emerald-400/60 font-bold shrink-0">•</span>
                   <p className="text-[11px] sm:text-xs text-emerald-200/90 shrink-0">
@@ -232,7 +229,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       {diffDays} HARI LAGI
                     </span>
                     <h3 className="text-xs sm:text-sm font-extrabold text-white tracking-tight shrink-0">
-                      Study Week | {dateRange}
+                      Pengecualian Slot | {dateRange}
                     </h3>
                     <span className="text-emerald-400/60 font-bold shrink-0">•</span>
                     <p className="text-[11px] sm:text-xs text-emerald-200/80 shrink-0">
