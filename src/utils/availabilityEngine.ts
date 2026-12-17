@@ -397,6 +397,19 @@ export function findSmartAlternatives(
 export function formatWhatsAppMessage(booking: AdHocBooking): string {
   const statusEmoji = booking.status === 'CONFIRMED' ? '🟢 CONFIRMED' : booking.status === 'REJECTED' ? '🔴 REJECTED' : '🟡 PENDING';
   const exemptionLine = booking.academicExemptionId ? '\n📚 *Nota:* Pengecualian Slot - Dibenarkan untuk tempahan' : '';
+  const screeningLines =
+    Array.isArray(booking.screeningResponses) && booking.screeningResponses.length > 0
+      ? '\n📋 *Saringan Keperluan:*\n' +
+        booking.screeningResponses
+          .map((r) => {
+            const followUpStr =
+              Array.isArray(r.followUps) && r.followUps.length > 0
+                ? ' (' + r.followUps.map((f) => `${f.label}: ${f.value}`).join(', ') + ')'
+                : '';
+            return `• ${r.questionPrompt}: *${r.answer}*${followUpStr}`;
+          })
+          .join('\n')
+      : '';
   const text = `*TEMPAHAN RUANG*
 ━━━━━━━━━━━━━━━━━━━━━
 📌 *ID Tempahan:* ${booking.id}
@@ -405,7 +418,7 @@ export function formatWhatsAppMessage(booking: AdHocBooking): string {
 🕐 *Masa:* ${booking.startTime} - ${booking.endTime}
 👤 *Pemohon:* ${booking.applicantName} (${booking.applicantRole})
 🎯 *Tujuan:* ${booking.purposeCategory} - ${booking.title}
-⚡ *Status:* ${statusEmoji}${exemptionLine}
+⚡ *Status:* ${statusEmoji}${exemptionLine}${screeningLines}
 ━━━━━━━━━━━━━━━━━━━━━
 _Mesej ini dijana secara automatik_`;
 
@@ -467,11 +480,24 @@ export function exportBookingsToCSV(
     'Bilangan Hadirin (Pax)',
     'Status Tempahan',
     'Tarikh Dicipta',
-    'Catatan'
+    'Catatan',
+    'Saringan Keperluan'
   ].join(',');
 
   const rows = bookings.map(b => {
     const day = getMalayDayOfWeek(b.date);
+    const screeningText =
+      Array.isArray(b.screeningResponses) && b.screeningResponses.length > 0
+        ? b.screeningResponses
+            .map((r) => {
+              const fStr =
+                Array.isArray(r.followUps) && r.followUps.length > 0
+                  ? ` [${r.followUps.map((f) => `${f.label}: ${f.value}`).join('; ')}]`
+                  : '';
+              return `${r.questionPrompt} => ${r.answer}${fStr}`;
+            })
+            .join(' | ')
+        : '';
     return [
       `"${b.id}"`,
       `"${b.roomId}"`,
@@ -490,7 +516,8 @@ export function exportBookingsToCSV(
       b.paxCount || 0,
       `"${b.status}"`,
       `"${b.createdAt || ''}"`,
-      `"${(b.notes || '').replace(/"/g, '""')}"`
+      `"${(b.notes || '').replace(/"/g, '""')}"`,
+      `"${screeningText.replace(/"/g, '""')}"`
     ].join(',');
   });
 

@@ -21,7 +21,9 @@
         "paxCount": { "type": "number" },
         "notes": { "type": "string" },
         "status": { "type": "string", "enum": ["CONFIRMED", "PENDING", "REJECTED", "CANCELLED"] },
-        "createdAt": { "type": "string" }
+        "createdAt": { "type": "string" },
+        "screeningResponses": { "type": "array", "items": { "type": "object" } },
+        "picCommunication": { "type": "object" }
       },
       "required": ["id", "roomId", "date", "startTime", "endTime", "applicantName", "title", "status"]
     },
@@ -100,7 +102,7 @@
     },
     "metadata": {
       "title": "Platform Metadata & Configuration",
-      "description": "System metadata including academic schedule exemptions (Study Week) and versioning",
+      "description": "System metadata including academic schedule exemptions, room screening configs, and versioning",
       "type": "object",
       "properties": {
         "academicExemptions": {
@@ -123,6 +125,28 @@
                   "createdAt": { "type": "string" }
                 },
                 "required": ["id", "title", "startDate", "endDate", "scope", "active", "createdBy", "createdAt"]
+              }
+            },
+            "updatedAt": { "type": "string" },
+            "updatedBy": { "type": "string" }
+          }
+        },
+        "roomScreeningConfigs": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "roomId": { "type": "string" },
+                  "screeningEnabled": { "type": "boolean" },
+                  "questions": { "type": "array", "items": { "type": "object" } },
+                  "picCommunication": { "type": "object" },
+                  "updatedAt": { "type": "string" },
+                  "updatedBy": { "type": "string" }
+                },
+                "required": ["roomId", "screeningEnabled", "questions", "picCommunication", "updatedAt"]
               }
             },
             "updatedAt": { "type": "string" },

@@ -11,7 +11,8 @@ import {
   InstitutionalBlock, 
   PurposeCategory,
   StaffUser,
-  AcademicExemption
+  AcademicExemption,
+  RoomRequirementConfig
 } from './types';
 import { 
   getStoredRooms, 
@@ -24,6 +25,9 @@ import {
   saveStoredInstitutionalBlocks, 
   getStoredAcademicExemptions,
   saveStoredAcademicExemptions,
+  getStoredRoomScreeningConfigs,
+  saveStoredRoomScreeningConfigs,
+  setPendingRoomScreeningSync,
   resetToDefaults, 
   purgeAllDemoDataLocal,
   generateBookingId,
@@ -43,6 +47,7 @@ import {
 } from './utils/storage';
 import { matchStaffByEmail } from './utils/staff-matcher';
 import { findActiveExemption } from './utils/availabilityEngine';
+import { getRoomScreeningConfig, buildPicCommunicationInfo } from './utils/screeningEngine';
 import { getCalendarMonthBounds } from './utils/monthlyBookings';
 import { 
   subscribeToBookings, 
@@ -76,7 +81,9 @@ import {
   refreshStaffUsersFromCloud,
   verifyAdminPin,
   subscribeToAcademicExemptions,
-  saveAcademicExemptionsToCloud
+  saveAcademicExemptionsToCloud,
+  subscribeToRoomScreeningConfigs,
+  saveRoomScreeningConfigsToCloud
 } from './lib/firebase';
 import { INITIAL_STAFF_DATA } from './data/staffData';
 
@@ -206,6 +213,7 @@ export default function App() {
   const [adhocBookings, setAdhocBookings] = useState<AdHocBooking[]>([]);
   const [institutionalBlocks, setInstitutionalBlocks] = useState<InstitutionalBlock[]>([]);
   const [academicExemptions, setAcademicExemptions] = useState<AcademicExemption[]>(() => getStoredAcademicExemptions());
+  const [roomScreeningConfigs, setRoomScreeningConfigs] = useState<RoomRequirementConfig[]>(() => getStoredRoomScreeningConfigs());
   const [staffUsers, setStaffUsers] = useState<StaffUser[]>(() => {
     const cached = getStoredStaffUsers();
     if (cached && cached.length > 0) {
@@ -451,6 +459,12 @@ export default function App() {
       saveStoredAcademicExemptions(cloudExemptions);
     });
 
+    const unsubScreening = subscribeToRoomScreeningConfigs((cloudConfigs) => {
+      if (isCancelled) return;
+      setRoomScreeningConfigs(cloudConfigs);
+      saveStoredRoomScreeningConfigs(cloudConfigs);
+    });
+
     return () => {
       isCancelled = true;
       unsubStaff();
@@ -459,6 +473,7 @@ export default function App() {
       unsubSchedule();
       unsubRooms();
       unsubExemptions();
+      unsubScreening();
     };
   }, [retryListenerTrigger]);
 
@@ -520,6 +535,30 @@ export default function App() {
       const targetRoom = rooms.find(r => r.id === item.roomId);
       const activeEx = targetRoom ? findActiveExemption(targetRoom, item.date, academicExemptions) : undefined;
       const exemptionId = item.academicExemptionId || activeEx?.id;
+      const roomConfig = getRoomScreeningConfig(item.roomId, roomScreeningConfigs);
+      const picCommunication = buildPicCommunicationInfo(
+        {
+          id: newId,
+          roomId: item.roomId,
+          roomCode: targetRoom?.code,
+          roomName: item.roomName,
+          date: item.date,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          applicantName: item.applicantName,
+          applicantPhone: item.applicantPhone,
+          applicantEmail: item.applicantEmail,
+          department: item.department,
+          title: item.title,
+          purposeCategory: item.purposeCategory,
+          paxCount: item.paxCount,
+          notes: item.notes,
+          totalSeriesDays: dataList.length > 1 ? dataList.length : undefined,
+          seriesDates: dataList.length > 1 ? dataList.map((d) => d.date) : undefined,
+        },
+        roomConfig,
+        item.screeningResponses || []
+      );
 
       if (isCurrentlyOffline) {
         // SES v4.5: Offline bookings MUST remain PENDING until Firestore confirms the write
@@ -527,6 +566,7 @@ export default function App() {
           ...item,
           id: newId,
           ...(exemptionId ? { academicExemptionId: exemptionId } : {}),
+          ...(picCommunication ? { picCommunication } : {}),
           status: 'PENDING',
           syncStatus: 'pending_sync',
           createdAt: nowIso
@@ -539,6 +579,7 @@ export default function App() {
           ...item,
           id: newId,
           ...(exemptionId ? { academicExemptionId: exemptionId } : {}),
+          ...(picCommunication ? { picCommunication } : {}),
           status: 'CONFIRMED',
           syncStatus: 'synced',
           syncedAt: nowIso,
@@ -552,7 +593,7 @@ export default function App() {
             showToast(`⚠️ ${res.error.replace('SLOT_CONFLICT: ', '')}`);
             return;
           } else {
-            // Save failed -> fallback to PENDING in offline queue
+            // Save failed -> fallback to PENDING in offline queue without triggering PIC WhatsApp action
             const failedBooking: AdHocBooking = {
               ...item,
               id: newId,
@@ -874,6 +915,36 @@ export default function App() {
     } catch (err: any) {
       console.error('Error saving exemptions to cloud:', err);
       showToast('🟡 Pengecualian jadual hakiki disimpan secara tempatan.');
+    }
+  };
+
+  // Save / Update Room Requirement Screening & PIC Configurations
+  const handleSaveRoomScreeningConfigs = async (newConfigs: RoomRequirementConfig[]) => {
+    if (connectionStatus.status === 'fallback') {
+      setRoomScreeningConfigs(newConfigs);
+      saveStoredRoomScreeningConfigs(newConfigs);
+      setPendingRoomScreeningSync(true);
+      showToast('🟡 Konfigurasi saringan ruang disimpan secara tempatan (luar talian).');
+      return;
+    }
+
+    try {
+      await saveRoomScreeningConfigsToCloud(newConfigs);
+      setRoomScreeningConfigs(newConfigs);
+      showToast('🟢 Konfigurasi saringan keperluan & PIC ruang berjaya disimpan ke Cloud.');
+    } catch (err: any) {
+      console.error('Error saving room screening configs to cloud:', err);
+      const isPermissionDenied =
+        err?.code === 'permission-denied' ||
+        String(err?.message || '').toLowerCase().includes('akses ditolak');
+      if (isPermissionDenied) {
+        showToast('🔴 Akses ditolak: Hanya Pentadbir yang disahkan boleh mengubah konfigurasi saringan.');
+        throw err;
+      }
+      setRoomScreeningConfigs(newConfigs);
+      saveStoredRoomScreeningConfigs(newConfigs);
+      setPendingRoomScreeningSync(true);
+      showToast('🟡 Konfigurasi saringan ruang disimpan secara tempatan.');
     }
   };
 
@@ -1220,6 +1291,8 @@ export default function App() {
               onNavigateTab={handleSelectTab}
               onRefreshStaffFromCloud={handleRefreshStaffFromCloud}
               onSaveAcademicExemptions={handleSaveAcademicExemptions}
+              roomScreeningConfigs={roomScreeningConfigs}
+              onSaveRoomScreeningConfigs={handleSaveRoomScreeningConfigs}
             />
           )}
         </main>
@@ -1291,6 +1364,7 @@ export default function App() {
           adhocBookings={adhocBookings}
           institutionalBlocks={institutionalBlocks}
           exemptions={academicExemptions}
+          screeningConfigs={roomScreeningConfigs}
           isAdmin={isAdminUnlocked}
           isFallbackMode={connectionStatus.status === 'fallback'}
           onClose={() => setBookingModalInfo(null)}

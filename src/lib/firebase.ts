@@ -19,7 +19,7 @@ import {
   setLogLevel,
   serverTimestamp
 } from 'firebase/firestore';
-import { AdHocBooking, Room, AcademicScheduleSlot, InstitutionalBlock, StaffUser, AcademicExemption } from '../types';
+import { AdHocBooking, Room, AcademicScheduleSlot, InstitutionalBlock, StaffUser, AcademicExemption, RoomRequirementConfig } from '../types';
 import { INITIAL_ROOMS, INITIAL_ACADEMIC_SCHEDULE, INITIAL_ADHOC_BOOKINGS, INITIAL_INSTITUTIONAL_BLOCKS } from '../data/initialData';
 import { INITIAL_STAFF_DATA } from '../data/staffData';
 import { 
@@ -38,11 +38,16 @@ import {
   updateStoredBooking,
   mergeCloudBookingsWithPendingQueue,
   getStoredAcademicExemptions,
-  saveStoredAcademicExemptions
+  saveStoredAcademicExemptions,
+  getStoredRoomScreeningConfigs,
+  saveStoredRoomScreeningConfigs,
+  hasPendingRoomScreeningSync,
+  setPendingRoomScreeningSync
 } from '../utils/storage';
 import { generateBookingIdempotencyKey, isSlotOverlapping } from '../utils/idempotency';
 import { getEffectiveBookingLookbackCutoff } from '../utils/monthlyBookings';
 import { matchStaffByEmail } from '../utils/staff-matcher';
+import { resolveRoomScreeningSyncDecision } from '../utils/screeningEngine';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
@@ -2004,5 +2009,100 @@ export async function saveAcademicExemptionsToCloud(list: AcademicExemption[]): 
     throw new Error(err?.message || 'Gagal menyimpan pengecualian ke Cloud Firestore (disimpan secara tempatan).');
   }
 }
+
+export const ROOM_SCREENING_DOC_ID = 'roomScreeningConfigs';
+
+export function sanitizeRoomRequirementConfig(config: RoomRequirementConfig): Record<string, any> {
+  return sanitizeForFirestore({
+    roomId: (config.roomId || '').trim(),
+    screeningEnabled: Boolean(config.screeningEnabled),
+    questions: Array.isArray(config.questions) ? config.questions : [],
+    picCommunication: config.picCommunication || {
+      enabled: false,
+      picName: '',
+      picWhatsapp: '',
+      triggerMode: 'ALWAYS_ON_BOOKING',
+    },
+    updatedAt: config.updatedAt || new Date().toISOString(),
+    updatedBy: config.updatedBy || 'Admin KPMBP',
+  });
+}
+
+export function subscribeToRoomScreeningConfigs(
+  onUpdate: (list: RoomRequirementConfig[]) => void
+): () => void {
+  try {
+    const docRef = doc(db, METADATA_COLLECTION, ROOM_SCREENING_DOC_ID);
+    const unsubscribe = onSnapshot(
+      docRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          recordSnapshotSuccess(METADATA_COLLECTION);
+          const data = snapshot.data();
+          const cloudItems = Array.isArray(data?.items) ? (data.items as RoomRequirementConfig[]) : [];
+          const cloudDocUpdatedAtMs =
+            data?.updatedAt && typeof data.updatedAt.toMillis === 'function'
+              ? data.updatedAt.toMillis()
+              : undefined;
+          const decision = resolveRoomScreeningSyncDecision({
+            cloudConfigs: cloudItems,
+            cloudDocUpdatedAtMs,
+            localConfigs: getStoredRoomScreeningConfigs(),
+            hasPendingLocalSync: hasPendingRoomScreeningSync(),
+          });
+          if (decision.source === 'cloud') {
+            setPendingRoomScreeningSync(false);
+            saveStoredRoomScreeningConfigs(decision.configs);
+          }
+          onUpdate(decision.configs);
+        } else {
+          recordSnapshotSuccess(METADATA_COLLECTION);
+          onUpdate(getStoredRoomScreeningConfigs());
+        }
+      },
+      (error) => {
+        reportSnapshotFallbackError(METADATA_COLLECTION, error);
+        console.warn('subscribeToRoomScreeningConfigs fallback to local:', error);
+        onUpdate(getStoredRoomScreeningConfigs());
+      }
+    );
+    return unsubscribe;
+  } catch (err) {
+    reportSnapshotFallbackError(METADATA_COLLECTION, err);
+    console.warn('subscribeToRoomScreeningConfigs setup error:', err);
+    onUpdate(getStoredRoomScreeningConfigs());
+    return () => {};
+  }
+}
+
+export async function saveRoomScreeningConfigsToCloud(list: RoomRequirementConfig[]): Promise<void> {
+  const docRef = doc(db, METADATA_COLLECTION, ROOM_SCREENING_DOC_ID);
+  const sanitizedList = list.map((item) => sanitizeRoomRequirementConfig(item));
+  try {
+    await setDoc(
+      docRef,
+      {
+        items: sanitizedList,
+        updatedAt: serverTimestamp(),
+        updatedBy: 'admin',
+      },
+      { merge: true }
+    );
+    setPendingRoomScreeningSync(false);
+    saveStoredRoomScreeningConfigs(sanitizedList as RoomRequirementConfig[]);
+  } catch (err: any) {
+    console.error('saveRoomScreeningConfigsToCloud failed:', err);
+    const code = err?.code || '';
+    if (code === 'permission-denied') {
+      const permError: any = new Error(
+        'Akses ditolak: Hanya Pentadbir (Admin) yang disahkan boleh menyunting konfigurasi saringan ruang.'
+      );
+      permError.code = 'permission-denied';
+      throw permError;
+    }
+    throw new Error(err?.message || 'Gagal menyimpan konfigurasi saringan ruang ke Cloud Firestore (disimpan secara tempatan).');
+  }
+}
+
 
 

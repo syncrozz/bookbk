@@ -6,7 +6,9 @@ import {
   StaffUser,
   AcademicScheduleSlot,
   InstitutionalBlock,
-  AcademicExemption
+  AcademicExemption,
+  RoomRequirementConfig,
+  ScreeningDraftMap
 } from '../types';
 import { 
   formatDateMalay, 
@@ -16,6 +18,14 @@ import {
   findActiveExemption,
   parseTimeMinutes 
 } from '../utils/availabilityEngine';
+import {
+  getActiveRoomScreeningConfig,
+  getActiveScreeningQuestions,
+  getQuestionOptions,
+  getVisibleFollowUps,
+  validateScreeningResponses,
+  buildBookingScreeningResponses
+} from '../utils/screeningEngine';
 import { 
   validateBookingTime, 
   isTimeRangeNight,
@@ -70,6 +80,7 @@ interface BookingModalProps {
   adhocBookings?: AdHocBooking[];
   institutionalBlocks?: InstitutionalBlock[];
   exemptions?: AcademicExemption[];
+  screeningConfigs?: RoomRequirementConfig[];
   isAdmin?: boolean;
   isFallbackMode?: boolean;
   onClose: () => void;
@@ -88,6 +99,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   adhocBookings = [],
   institutionalBlocks = [],
   exemptions = [],
+  screeningConfigs = [],
   isAdmin = false,
   isFallbackMode = false,
   onClose,
@@ -203,6 +215,61 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [adminPasscodeInput, setAdminPasscodeInput] = useState<string>('');
 
   const [verificationError, setVerificationError] = useState<string | null>(null);
+
+  // Generic Room Requirement Screening state
+  const activeScreeningConfig = React.useMemo(
+    () => getActiveRoomScreeningConfig(room.id, screeningConfigs),
+    [room.id, screeningConfigs]
+  );
+  const activeScreeningQuestions = React.useMemo(
+    () => getActiveScreeningQuestions(activeScreeningConfig),
+    [activeScreeningConfig]
+  );
+  const [screeningDrafts, setScreeningDrafts] = useState<ScreeningDraftMap>({});
+  const [screeningErrors, setScreeningErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    setScreeningDrafts({});
+    setScreeningErrors({});
+  }, [room.id]);
+
+  const handleScreeningAnswerChange = (questionId: string, answer: string) => {
+    setScreeningDrafts((prev) => ({
+      ...prev,
+      [questionId]: {
+        answer,
+        followUps: prev[questionId]?.followUps || {},
+      },
+    }));
+    setScreeningErrors((prev) => {
+      const next = { ...prev };
+      delete next[questionId];
+      Object.keys(next).forEach((k) => {
+        if (k.startsWith(`${questionId}__`)) delete next[k];
+      });
+      return next;
+    });
+    setVerificationError(null);
+  };
+
+  const handleFollowUpChange = (questionId: string, fieldId: string, value: string) => {
+    setScreeningDrafts((prev) => ({
+      ...prev,
+      [questionId]: {
+        answer: prev[questionId]?.answer || '',
+        followUps: {
+          ...(prev[questionId]?.followUps || {}),
+          [fieldId]: value,
+        },
+      },
+    }));
+    setScreeningErrors((prev) => {
+      const next = { ...prev };
+      delete next[`${questionId}__${fieldId}`];
+      return next;
+    });
+    setVerificationError(null);
+  };
 
   // Load active user profile on mount
   useEffect(() => {
@@ -451,6 +518,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       }
     }
 
+    // Room Requirement Screening validation (must pass before saving)
+    if (activeScreeningQuestions.length > 0) {
+      const screeningCheck = validateScreeningResponses(activeScreeningQuestions, screeningDrafts);
+      if (!screeningCheck.valid) {
+        setScreeningErrors(screeningCheck.errors);
+        setVerificationError(screeningCheck.firstError || 'Sila lengkapkan saringan keperluan ruang.');
+        return;
+      }
+    }
+
     let finalApplicantName = applicantName.trim();
     let finalApplicantEmail = applicantEmail.trim();
     let finalApplicantPhone = applicantPhone.trim();
@@ -524,6 +601,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     const effectivePurpose = purposeCategory.trim() || 'Kelas';
     const adminTag = isAdminBooking ? '[Ditempah oleh Pentadbir]' : '';
     const consolidatedNotes = [notes.trim(), adminTag].filter(Boolean).join(' ');
+    const screeningResponses =
+      activeScreeningQuestions.length > 0
+        ? buildBookingScreeningResponses(activeScreeningQuestions, screeningDrafts)
+        : [];
 
     if (isMultiDay && activeDates.length > 1) {
       const seriesBookings = activeDates.map((d, index) => {
@@ -545,7 +626,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           notes: consolidatedNotes
             ? `${consolidatedNotes} [Siri Hari ${index + 1}/${activeDates.length}]`
             : `Siri Tempahan ${activeDates.length} Hari (${formatDateMalay(startDate)} - ${formatDateMalay(endDate)})`,
-          ...(activeEx ? { academicExemptionId: activeEx.id } : {})
+          ...(activeEx ? { academicExemptionId: activeEx.id } : {}),
+          ...(screeningResponses.length > 0 ? { screeningResponses } : {})
         };
         return {
           ...itemParams,
@@ -571,7 +653,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         title: `${effectivePurpose} (${room.code})`,
         paxCount,
         notes: consolidatedNotes || undefined,
-        ...(activeEx ? { academicExemptionId: activeEx.id } : {})
+        ...(activeEx ? { academicExemptionId: activeEx.id } : {}),
+        ...(screeningResponses.length > 0 ? { screeningResponses } : {})
       };
       onSubmitBooking({
         ...singleParams,
@@ -1221,6 +1304,208 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
+
+          {/* Dynamic Room Requirement Screening Section */}
+          {activeScreeningQuestions.length > 0 && (
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-3">
+              <div className="flex items-center justify-between border-b border-indigo-200/70 pb-2">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <span className="font-extrabold text-slate-900 text-xs uppercase tracking-wide">
+                    Saringan Keperluan Ruang
+                  </span>
+                </div>
+                <span className="text-[10px] font-bold text-indigo-700 bg-white border border-indigo-200 px-2 py-0.5 rounded-md">
+                  {activeScreeningQuestions.length} Soalan
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {activeScreeningQuestions.map((q, idx) => {
+                  const currentAnswer = screeningDrafts[q.id]?.answer || '';
+                  const qError = screeningErrors[q.id];
+                  const options = getQuestionOptions(q);
+                  const visibleFollowUps = getVisibleFollowUps(q, currentAnswer);
+
+                  return (
+                    <div key={q.id} className="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5 shadow-2xs">
+                      <div>
+                        <label className="block font-bold text-slate-800 text-xs leading-snug">
+                          {idx + 1}. {q.prompt}
+                          {q.required && <span className="text-rose-600 ml-1">*</span>}
+                        </label>
+                        {q.helperText && (
+                          <p className="text-[10.5px] text-slate-500 mt-0.5">{q.helperText}</p>
+                        )}
+                      </div>
+
+                      {q.answerType === 'YES_NO' && (
+                        <div className="grid grid-cols-2 gap-2">
+                          {options.map((opt) => {
+                            const selected = currentAnswer.toLowerCase() === opt.toLowerCase();
+                            return (
+                              <button
+                                key={opt}
+                                type="button"
+                                onClick={() => handleScreeningAnswerChange(q.id, opt)}
+                                className={`py-2 px-3 rounded-xl border text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                                  selected
+                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300'
+                                }`}
+                              >
+                                {selected && <Check className="w-3.5 h-3.5" />}
+                                <span>{opt}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {q.answerType === 'NUMBER' && (
+                        <input
+                          type="number"
+                          value={currentAnswer}
+                          onChange={(e) => handleScreeningAnswerChange(q.id, e.target.value)}
+                          placeholder={q.placeholder || 'Masukkan nilai nombor'}
+                          className={`w-full bg-slate-50 border rounded-xl px-3 py-2 text-xs text-slate-900 font-semibold outline-none focus:ring-2 focus:ring-indigo-500 ${
+                            qError ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'
+                          }`}
+                        />
+                      )}
+
+                      {q.answerType === 'SHORT_TEXT' && (
+                        <input
+                          type="text"
+                          value={currentAnswer}
+                          onChange={(e) => handleScreeningAnswerChange(q.id, e.target.value)}
+                          placeholder={q.placeholder || 'Nyatakan jawapan ringkas'}
+                          className={`w-full bg-slate-50 border rounded-xl px-3 py-2 text-xs text-slate-900 font-medium outline-none focus:ring-2 focus:ring-indigo-500 ${
+                            qError ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'
+                          }`}
+                        />
+                      )}
+
+                      {q.answerType === 'DROPDOWN' && (
+                        <select
+                          value={currentAnswer}
+                          onChange={(e) => handleScreeningAnswerChange(q.id, e.target.value)}
+                          className={`w-full bg-slate-50 border rounded-xl px-3 py-2 text-xs text-slate-900 font-semibold outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer ${
+                            qError ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'
+                          }`}
+                        >
+                          <option value="">-- Sila pilih jawapan --</option>
+                          {options.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {qError && (
+                        <p className="text-[11px] font-semibold text-rose-600 flex items-center gap-1">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{qError}</span>
+                        </p>
+                      )}
+
+                      {/* Dynamic Conditional Follow-Up Inputs */}
+                      {visibleFollowUps.length > 0 && (
+                        <div className="mt-2 pt-2.5 border-t border-indigo-100 space-y-2.5 pl-2.5 border-l-2 border-l-indigo-400 bg-indigo-50/40 rounded-r-xl p-2.5">
+                          {visibleFollowUps.map((f) => {
+                            const fVal = screeningDrafts[q.id]?.followUps?.[f.id] || '';
+                            const fError = screeningErrors[`${q.id}__${f.id}`];
+
+                            return (
+                              <div key={f.id} className="space-y-1">
+                                <label className="block font-bold text-indigo-950 text-[11px]">
+                                  {f.label}
+                                  {f.required && <span className="text-rose-600 ml-1">*</span>}
+                                </label>
+                                {f.helperText && (
+                                  <p className="text-[10px] text-slate-500">{f.helperText}</p>
+                                )}
+
+                                {f.inputType === 'NUMBER' && (
+                                  <input
+                                    type="number"
+                                    min={f.min}
+                                    max={f.max}
+                                    value={fVal}
+                                    onChange={(e) => handleFollowUpChange(q.id, f.id, e.target.value)}
+                                    placeholder={f.placeholder || 'Masukkan anggaran bilangan'}
+                                    className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500 ${
+                                      fError ? 'border-rose-400' : 'border-indigo-300'
+                                    }`}
+                                  />
+                                )}
+
+                                {f.inputType === 'SHORT_TEXT' && (
+                                  <input
+                                    type="text"
+                                    value={fVal}
+                                    onChange={(e) => handleFollowUpChange(q.id, f.id, e.target.value)}
+                                    placeholder={f.placeholder || 'Nyatakan butiran tambahan'}
+                                    className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500 ${
+                                      fError ? 'border-rose-400' : 'border-indigo-300'
+                                    }`}
+                                  />
+                                )}
+
+                                {f.inputType === 'TEXTAREA' && (
+                                  <textarea
+                                    rows={2}
+                                    value={fVal}
+                                    onChange={(e) => handleFollowUpChange(q.id, f.id, e.target.value)}
+                                    placeholder={f.placeholder || 'Nyatakan butiran lanjut'}
+                                    className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500 ${
+                                      fError ? 'border-rose-400' : 'border-indigo-300'
+                                    }`}
+                                  />
+                                )}
+
+                                {f.inputType === 'DROPDOWN' && (
+                                  <select
+                                    value={fVal}
+                                    onChange={(e) => handleFollowUpChange(q.id, f.id, e.target.value)}
+                                    className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer ${
+                                      fError ? 'border-rose-400' : 'border-indigo-300'
+                                    }`}
+                                  >
+                                    <option value="">-- Pilih --</option>
+                                    {(f.options || []).map((o) => o.trim()).filter(Boolean).map((opt) => (
+                                      <option key={opt} value={opt}>
+                                        {opt}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+
+                                {fError && (
+                                  <p className="text-[10.5px] font-semibold text-rose-600 flex items-center gap-1">
+                                    <AlertCircle className="w-3 h-3 shrink-0" />
+                                    <span>{fError}</span>
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {verificationError && activeScreeningQuestions.length > 0 && (
+            <div className="text-[11px] text-rose-700 bg-rose-50 p-2.5 rounded-xl border border-rose-200 font-semibold flex items-start gap-1.5">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span>{verificationError}</span>
+            </div>
+          )}
 
             <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
               <button

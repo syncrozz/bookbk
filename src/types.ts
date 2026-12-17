@@ -68,7 +68,99 @@ export interface AdHocBooking {
   syncedAt?: string;
   idempotencyKey?: string;
   academicExemptionId?: string;
+  screeningResponses?: BookingScreeningResponse[];
+  picCommunication?: BookingPicCommunicationInfo;
 }
+
+export type ScreeningAnswerType = 'YES_NO' | 'NUMBER' | 'SHORT_TEXT' | 'DROPDOWN';
+
+export type ScreeningFollowUpInputType = 'NUMBER' | 'SHORT_TEXT' | 'TEXTAREA' | 'DROPDOWN';
+
+export type ScreeningConditionOperator = 'EQUALS' | 'NOT_EMPTY' | 'GREATER_THAN';
+
+export interface ScreeningFollowUpField {
+  id: string;
+  label: string;
+  inputType: ScreeningFollowUpInputType;
+  required: boolean;
+  triggerOperator: ScreeningConditionOperator;
+  triggerValue: string;
+  placeholder?: string;
+  helperText?: string;
+  options?: string[];
+  min?: number;
+  max?: number;
+}
+
+export interface ScreeningQuestion {
+  id: string;
+  prompt: string;
+  answerType: ScreeningAnswerType;
+  options?: string[];
+  required: boolean;
+  order: number;
+  active: boolean;
+  placeholder?: string;
+  helperText?: string;
+  followUpFields?: ScreeningFollowUpField[];
+}
+
+export type PicTriggerMode = 'ALWAYS_ON_BOOKING' | 'ANY_SCREENING_ANSWERED' | 'SPECIFIC_ANSWER';
+
+export interface PicTriggerCondition {
+  questionId: string;
+  operator: ScreeningConditionOperator;
+  value: string;
+}
+
+export interface PicCommunicationConfig {
+  enabled: boolean;
+  picName: string;
+  picWhatsapp: string;
+  triggerMode: PicTriggerMode;
+  triggerCondition?: PicTriggerCondition;
+  messageTemplate?: string;
+}
+
+export interface RoomRequirementConfig {
+  roomId: string;
+  screeningEnabled: boolean;
+  questions: ScreeningQuestion[];
+  picCommunication: PicCommunicationConfig;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export interface BookingScreeningFollowUpAnswer {
+  fieldId: string;
+  label: string;
+  inputType: ScreeningFollowUpInputType;
+  value: string;
+}
+
+export interface BookingScreeningResponse {
+  questionId: string;
+  questionPrompt: string;
+  answerType: ScreeningAnswerType;
+  answer: string;
+  followUps?: BookingScreeningFollowUpAnswer[];
+}
+
+export interface BookingPicCommunicationInfo {
+  required: boolean;
+  picName: string;
+  picWhatsapp: string;
+  prefilledMessage: string;
+  whatsappUrl: string;
+  triggeredAt?: string;
+}
+
+export interface ScreeningDraftAnswer {
+  answer: string;
+  followUps: Record<string, string>;
+}
+
+export type ScreeningDraftMap = Record<string, ScreeningDraftAnswer>;
 
 export interface AcademicExemption {
   id: string;                 // e.g. 'EX-20261109-001'

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AdHocBooking } from '../types';
 import { formatDateMalay, formatWhatsAppMessage, generateWhatsAppLink } from '../utils/availabilityEngine';
+import { shouldShowPicWhatsappAction } from '../utils/screeningEngine';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { 
   QrCode, 
@@ -49,8 +50,8 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({ booking, onClose }) =>
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-5 text-center animate-in fade-in zoom-in duration-150 relative">
+    <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-md w-full max-h-[92vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-5 text-center animate-in fade-in zoom-in duration-150 relative my-auto">
         
         <button
           onClick={onClose}
@@ -134,7 +135,58 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({ booking, onClose }) =>
               <strong className="text-blue-700 font-mono">{booking.applicantEmail}</strong>
             </div>
           )}
+
+          {Array.isArray(booking.screeningResponses) && booking.screeningResponses.length > 0 && (
+            <div className="pt-2 mt-1.5 border-t border-slate-200 space-y-1.5">
+              <div className="text-[10.5px] font-extrabold uppercase tracking-wide text-indigo-700">
+                Maklumat Saringan Keperluan
+              </div>
+              {booking.screeningResponses.map((resp) => (
+                <div key={resp.questionId} className="bg-white border border-slate-200 rounded-lg p-2 text-[11px] space-y-0.5">
+                  <div className="text-slate-600 font-medium">{resp.questionPrompt}</div>
+                  <div className="font-bold text-slate-900">Jawapan: {resp.answer}</div>
+                  {Array.isArray(resp.followUps) && resp.followUps.length > 0 && (
+                    <div className="pl-2 border-l-2 border-indigo-300 text-indigo-900 space-y-0.5 pt-0.5">
+                      {resp.followUps.map((f) => (
+                        <div key={f.fieldId}>
+                          <span className="text-slate-600">{f.label}:</span>{' '}
+                          <strong>{f.value}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
+
+        {/* Conditional PIC Communication Card (shown ONLY when booking is valid & configured trigger condition is satisfied) */}
+        {shouldShowPicWhatsappAction(booking) && booking.picCommunication && (
+          <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3.5 text-left space-y-2.5">
+            <div className="space-y-0.5">
+              <div className="text-[11px] font-extrabold uppercase tracking-wide text-emerald-900">
+                Makluman Kepada PIC Ruang Diperlukan
+              </div>
+              <p className="text-xs font-bold text-slate-900">
+                PIC: {booking.picCommunication.picName}
+              </p>
+              <p className="text-[11px] text-emerald-900/90 leading-relaxed">
+                Tempahan anda telah berjaya disimpan. Sila tekan butang di bawah dan tekan <strong>Hantar</strong> di WhatsApp untuk memaklumkan kepada PIC berkaitan keperluan ruang ini.
+              </p>
+            </div>
+            <a
+              href={booking.picCommunication.whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2.5 px-4 rounded-xl transition flex items-center justify-center gap-2 text-xs shadow-md active:scale-98"
+            >
+              <WhatsAppIcon className="w-4 h-4 shrink-0" />
+              <span>Hubungi PIC via WhatsApp</span>
+              <ExternalLink className="w-3.5 h-3.5 text-white/90" />
+            </a>
+          </div>
+        )}
 
         {/* Actions */}
         <div className="space-y-2 pt-1">

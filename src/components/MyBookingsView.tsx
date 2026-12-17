@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AdHocBooking, BookingStatus, StaffUser } from '../types';
 import { formatDateDMY, formatDateMalay, formatWhatsAppMessage, generateWhatsAppLink, exportBookingsToCSV } from '../utils/availabilityEngine';
+import { shouldShowPicWhatsappAction } from '../utils/screeningEngine';
 import { verifyStaffCredentials } from '../lib/firebase';
 import { INITIAL_STAFF_DATA } from '../data/staffData';
 import { matchStaffByEmail } from '../utils/staff-matcher';
@@ -627,6 +628,27 @@ export const MyBookingsView: React.FC<MyBookingsViewProps> = ({
                         Catatan: "{b.notes}"
                       </div>
                     )}
+
+                    {Array.isArray(b.screeningResponses) && b.screeningResponses.length > 0 && (
+                      <div className="pt-2 border-t border-slate-200/70 space-y-1">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">
+                          Saringan Keperluan Ruang
+                        </div>
+                        {b.screeningResponses.map((r) => (
+                          <div key={r.questionId} className="text-[11px] bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 space-y-0.5">
+                            <div className="text-slate-600">{r.questionPrompt}</div>
+                            <div className="font-bold text-slate-900">
+                              Jawapan: {r.answer}
+                              {Array.isArray(r.followUps) && r.followUps.length > 0 && (
+                                <span className="text-indigo-700 font-semibold">
+                                  {' '}({r.followUps.map((f) => `${f.label}: ${f.value}`).join(', ')})
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -667,6 +689,21 @@ export const MyBookingsView: React.FC<MyBookingsViewProps> = ({
                       <WhatsAppIcon className="w-4 h-4 shrink-0" />
                       <ExternalLink className="w-3 h-3 text-white/80" />
                     </a>
+
+                    {/* Conditional PIC WhatsApp Button */}
+                    {shouldShowPicWhatsappAction(b) && b.picCommunication && (
+                      <a
+                        href={b.picCommunication.whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-2.5 rounded-lg shadow-sm transition flex items-center gap-1.5 active:scale-95"
+                        title={`Hubungi PIC: ${b.picCommunication.picName}`}
+                      >
+                        <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
+                        <span>PIC</span>
+                        <ExternalLink className="w-3 h-3 text-white/80" />
+                      </a>
+                    )}
 
                     {/* QR Code Pass Button */}
                     <button

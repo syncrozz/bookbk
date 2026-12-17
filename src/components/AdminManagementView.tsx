@@ -5,7 +5,8 @@ import {
   AcademicScheduleSlot,
   StaffUser,
   InstitutionalBlock,
-  AcademicExemption
+  AcademicExemption,
+  RoomRequirementConfig
 } from '../types';
 import { 
   formatDateDMY,
@@ -45,6 +46,7 @@ import {
 import { getStoredRooms } from '../utils/storage';
 import { ensureBookbkPrefix, triggerFileDownload } from '../utils/downloadHelper';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { AdminScreeningConfigSection } from './AdminScreeningConfigSection';
 import { 
   ShieldCheck, 
   Lock, 
@@ -122,6 +124,8 @@ interface AdminManagementViewProps {
   onNavigateTab?: (tab: any) => void;
   onRefreshStaffFromCloud?: () => Promise<void>;
   onSaveAcademicExemptions?: (exemptions: AcademicExemption[]) => Promise<void> | void;
+  roomScreeningConfigs?: RoomRequirementConfig[];
+  onSaveRoomScreeningConfigs?: (configs: RoomRequirementConfig[]) => Promise<void> | void;
 }
 
 export const AdminManagementView: React.FC<AdminManagementViewProps> = ({
@@ -149,7 +153,9 @@ export const AdminManagementView: React.FC<AdminManagementViewProps> = ({
   onSyncBookings,
   onNavigateTab,
   onRefreshStaffFromCloud,
-  onSaveAcademicExemptions
+  onSaveAcademicExemptions,
+  roomScreeningConfigs = [],
+  onSaveRoomScreeningConfigs
 }) => {
   const pendingBookings = bookings.filter(b => b.status === 'PENDING');
 
@@ -4792,6 +4798,13 @@ ST003,Pengajian Am,Cik Siti Sarah Binti Razak,Pensyarah,013-5558899,siti.sarah@k
         )}
       </div>
 
+      {/* SECTION: ROOM REQUIREMENT SCREENING & PIC CONFIGURATION */}
+      <AdminScreeningConfigSection
+        rooms={rooms}
+        configs={roomScreeningConfigs}
+        onSaveConfigs={onSaveRoomScreeningConfigs}
+      />
+
       {/* SECTION: AD-HOC BOOKINGS BACKUP & CSV EXPORT */}
       <div className="bg-white rounded-2xl p-6 shadow-md border border-slate-200 space-y-4">
         {/* Hidden File Input for Bookings CSV Restoration */}
@@ -5137,11 +5150,23 @@ ST003,Pengajian Am,Cik Siti Sarah Binti Razak,Pensyarah,013-5558899,siti.sarah@k
                           <div className="text-[10px] text-slate-500">{b.applicantEmail}</div>
                           {b.department && <div className="text-[9.5px] text-slate-400">{b.department}</div>}
                         </td>
-                        <td className="p-2.5 text-slate-700 max-w-[200px]">
+                        <td className="p-2.5 text-slate-700 max-w-[240px]">
                           <div className="font-medium text-slate-900 truncate" title={b.title}>{b.title}</div>
                           <span className="inline-block text-[10px] text-emerald-800 bg-emerald-50 px-1.5 py-0.2 rounded font-medium border border-emerald-200">
                             {b.purposeCategory}
                           </span>
+                          {Array.isArray(b.screeningResponses) && b.screeningResponses.length > 0 && (
+                            <div className="mt-1 space-y-0.5 text-[10px] text-indigo-900 bg-indigo-50/80 border border-indigo-200 rounded px-1.5 py-1">
+                              {b.screeningResponses.map((r) => (
+                                <div key={r.questionId} className="truncate" title={`${r.questionPrompt}: ${r.answer}`}>
+                                  <strong>{r.answer}</strong>
+                                  {Array.isArray(r.followUps) && r.followUps.length > 0
+                                    ? ` (${r.followUps.map((f) => `${f.label}: ${f.value}`).join(', ')})`
+                                    : ` — ${r.questionPrompt}`}
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </td>
                         <td className="p-2.5 text-slate-700 font-bold whitespace-nowrap">
                           {b.paxCount || '-'}

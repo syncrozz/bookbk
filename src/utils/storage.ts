@@ -1,11 +1,14 @@
-import { Room, AcademicScheduleSlot, AdHocBooking, InstitutionalBlock, StaffUser, AcademicExemption } from '../types';
-import { INITIAL_ROOMS, INITIAL_ACADEMIC_SCHEDULE, INITIAL_ADHOC_BOOKINGS, INITIAL_INSTITUTIONAL_BLOCKS } from '../data/initialData';
+import { Room, AcademicScheduleSlot, AdHocBooking, InstitutionalBlock, StaffUser, AcademicExemption, RoomRequirementConfig } from '../types';
+import { INITIAL_ROOMS, INITIAL_ACADEMIC_SCHEDULE, INITIAL_ADHOC_BOOKINGS, INITIAL_INSTITUTIONAL_BLOCKS, INITIAL_ROOM_SCREENING_CONFIGS } from '../data/initialData';
 
 const ROOMS_KEY = 'kpmbp_rooms_v4';
 const ACADEMIC_SCHEDULE_KEY = 'kpmbp_academic_schedule_v3';
 const ADHOC_BOOKINGS_KEY = 'kpmbp_adhoc_bookings_v1';
 const INSTITUTIONAL_BLOCKS_KEY = 'kpmbp_institutional_blocks_v1';
 const ACADEMIC_EXEMPTIONS_KEY = 'kpmbp_academic_exemptions_v1';
+const ROOM_SCREENING_CONFIGS_KEY = 'kpmbp_room_screening_configs_v1';
+const ROOM_SCREENING_CUSTOMIZED_KEY = 'kpmbp_room_screening_customized';
+const ROOM_SCREENING_PENDING_SYNC_KEY = 'kpmbp_room_screening_pending_sync';
 
 export function getStoredRooms(): Room[] {
   try {
@@ -573,5 +576,50 @@ export function saveStoredAcademicExemptions(list: AcademicExemption[]): void {
     localStorage.setItem(ACADEMIC_EXEMPTIONS_KEY, JSON.stringify(list));
   } catch (err) {
     console.warn('Failed to cache academic exemptions locally:', err);
+  }
+}
+
+export function getStoredRoomScreeningConfigs(): RoomRequirementConfig[] {
+  try {
+    const isCustomized = localStorage.getItem(ROOM_SCREENING_CUSTOMIZED_KEY) === 'true';
+    const data = localStorage.getItem(ROOM_SCREENING_CONFIGS_KEY);
+    if (data) {
+      const parsed = JSON.parse(data);
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+    return isCustomized ? [] : INITIAL_ROOM_SCREENING_CONFIGS;
+  } catch {
+    return INITIAL_ROOM_SCREENING_CONFIGS;
+  }
+}
+
+export function saveStoredRoomScreeningConfigs(list: RoomRequirementConfig[]): void {
+  try {
+    localStorage.setItem(ROOM_SCREENING_CUSTOMIZED_KEY, 'true');
+    localStorage.setItem(ROOM_SCREENING_CONFIGS_KEY, JSON.stringify(list));
+  } catch (err) {
+    console.warn('Failed to cache room screening configs locally:', err);
+  }
+}
+
+export function hasPendingRoomScreeningSync(): boolean {
+  try {
+    return localStorage.getItem(ROOM_SCREENING_PENDING_SYNC_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setPendingRoomScreeningSync(pending: boolean): void {
+  try {
+    if (pending) {
+      localStorage.setItem(ROOM_SCREENING_PENDING_SYNC_KEY, 'true');
+    } else {
+      localStorage.removeItem(ROOM_SCREENING_PENDING_SYNC_KEY);
+    }
+  } catch (err) {
+    console.warn('Failed to update room screening pending sync flag:', err);
   }
 }

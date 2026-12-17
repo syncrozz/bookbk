@@ -1,4 +1,4 @@
-import { Room, AcademicScheduleSlot, AdHocBooking, InstitutionalBlock } from '../types';
+import { Room, AcademicScheduleSlot, AdHocBooking, InstitutionalBlock, RoomRequirementConfig } from '../types';
 
 export const INITIAL_ROOMS: Room[] = [
   // Bilik Kuliah (28 rooms: BK01 - BK28)
@@ -637,4 +637,56 @@ BK01,TUE,,,,,,,,,
 BK01,WED,,,,,,,,,
 BK01,THU,,,,,,,,,
 BK01,FRI,,,,,,,,,`;
+
+/**
+ * Konfigurasi awal saringan keperluan ruang (data lalai sahaja — boleh diubah/dipadam sepenuhnya oleh Pentadbir).
+ * Tiada logik keras pada komponen atau enjin sistem.
+ */
+export const INITIAL_ROOM_SCREENING_CONFIGS: RoomRequirementConfig[] = [
+  {
+    roomId: 'DEWAN_BESAR',
+    screeningEnabled: true,
+    questions: [
+      {
+        id: 'Q_BLUE_CHAIRS',
+        prompt: 'Adakah tempahan ini memerlukan penggunaan kerusi biru?',
+        answerType: 'YES_NO',
+        options: ['Ya', 'Tidak'],
+        required: true,
+        order: 1,
+        active: true,
+        helperText: 'Sila nyatakan keperluan kerusi tambahan bagi tujuan penyusunan dewan.',
+        followUpFields: [
+          {
+            id: 'F_BLUE_CHAIRS_QTY',
+            label: 'Anggaran bilangan kerusi biru yang diperlukan',
+            inputType: 'NUMBER',
+            required: true,
+            triggerOperator: 'EQUALS',
+            triggerValue: 'Ya',
+            placeholder: 'Contoh: 150',
+            helperText: 'Masukkan anggaran bilangan kerusi biru (unit).',
+            min: 1,
+            max: 1000,
+          },
+        ],
+      },
+    ],
+    picCommunication: {
+      enabled: true,
+      picName: 'Unit Pengurusan Dewan & Logistik KPMBP',
+      picWhatsapp: '60145313756',
+      triggerMode: 'SPECIFIC_ANSWER',
+      triggerCondition: {
+        questionId: 'Q_BLUE_CHAIRS',
+        operator: 'EQUALS',
+        value: 'Ya',
+      },
+      messageTemplate: '',
+    },
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    updatedBy: 'Sistem Awal',
+  },
+];
+
 
