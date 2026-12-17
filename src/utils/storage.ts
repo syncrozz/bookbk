@@ -1,5 +1,6 @@
 import { Room, AcademicScheduleSlot, AdHocBooking, InstitutionalBlock, StaffUser, AcademicExemption, RoomRequirementConfig } from '../types';
 import { INITIAL_ROOMS, INITIAL_ACADEMIC_SCHEDULE, INITIAL_ADHOC_BOOKINGS, INITIAL_INSTITUTIONAL_BLOCKS, INITIAL_ROOM_SCREENING_CONFIGS } from '../data/initialData';
+import { hydrateLegacyRoomScreeningConfigs } from './screeningEngine';
 
 const ROOMS_KEY = 'kpmbp_rooms_v4';
 const ACADEMIC_SCHEDULE_KEY = 'kpmbp_academic_schedule_v3';
@@ -586,7 +587,7 @@ export function getStoredRoomScreeningConfigs(): RoomRequirementConfig[] {
     if (data) {
       const parsed = JSON.parse(data);
       if (Array.isArray(parsed)) {
-        return parsed.map((cfg: RoomRequirementConfig) => {
+        const upgraded = parsed.map((cfg: RoomRequirementConfig) => {
           if (
             cfg &&
             cfg.updatedBy === 'Sistem Awal' &&
@@ -599,6 +600,7 @@ export function getStoredRoomScreeningConfigs(): RoomRequirementConfig[] {
           }
           return cfg;
         });
+        return hydrateLegacyRoomScreeningConfigs(upgraded, INITIAL_ROOM_SCREENING_CONFIGS);
       }
     }
     return isCustomized ? [] : INITIAL_ROOM_SCREENING_CONFIGS;

@@ -20,7 +20,7 @@ import {
   serverTimestamp
 } from 'firebase/firestore';
 import { AdHocBooking, Room, AcademicScheduleSlot, InstitutionalBlock, StaffUser, AcademicExemption, RoomRequirementConfig } from '../types';
-import { INITIAL_ROOMS, INITIAL_ACADEMIC_SCHEDULE, INITIAL_ADHOC_BOOKINGS, INITIAL_INSTITUTIONAL_BLOCKS } from '../data/initialData';
+import { INITIAL_ROOMS, INITIAL_ACADEMIC_SCHEDULE, INITIAL_ADHOC_BOOKINGS, INITIAL_INSTITUTIONAL_BLOCKS, INITIAL_ROOM_SCREENING_CONFIGS } from '../data/initialData';
 import { INITIAL_STAFF_DATA } from '../data/staffData';
 import { 
   getStoredAdHocBookings, 
@@ -47,7 +47,7 @@ import {
 import { generateBookingIdempotencyKey, isSlotOverlapping } from '../utils/idempotency';
 import { getEffectiveBookingLookbackCutoff } from '../utils/monthlyBookings';
 import { matchStaffByEmail } from '../utils/staff-matcher';
-import { resolveRoomScreeningSyncDecision } from '../utils/screeningEngine';
+import { hydrateLegacyRoomScreeningConfigs, resolveRoomScreeningSyncDecision } from '../utils/screeningEngine';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
@@ -2039,7 +2039,13 @@ export function subscribeToRoomScreeningConfigs(
         if (snapshot.exists()) {
           recordSnapshotSuccess(METADATA_COLLECTION);
           const data = snapshot.data();
-          const cloudItems = Array.isArray(data?.items) ? (data.items as RoomRequirementConfig[]) : [];
+          const rawCloudItems = Array.isArray(data?.items)
+            ? (data.items as RoomRequirementConfig[])
+            : [];
+          const cloudItems = hydrateLegacyRoomScreeningConfigs(
+            rawCloudItems,
+            INITIAL_ROOM_SCREENING_CONFIGS
+          );
           const cloudDocUpdatedAtMs =
             data?.updatedAt && typeof data.updatedAt.toMillis === 'function'
               ? data.updatedAt.toMillis()

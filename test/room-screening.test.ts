@@ -18,6 +18,7 @@ import {
   getTriggeredPriorPermissionConfig,
   getVisibleFollowUps,
   hasPreBookingModalPicHandled,
+  hydrateLegacyRoomScreeningConfigs,
   normalizeWhatsappNumber,
   resolveRoomScreeningSyncDecision,
   shouldShowPicWhatsappAction,
@@ -652,7 +653,107 @@ function runRoomScreeningTests() {
     'cloud',
     'Authoritative cloud deletion/reset applies when no pending local offline sync exists'
   );
-  console.log('✔ Scenario H PASSED: Gate verification guards (failed-submission block, sync freshness, E.164 bounds) verified.\n');
+  console.log('✔ Scenario H PASSED: Gate verification guards (failed-submission block, sync freshness, E.164 bounds) verified.');
+
+  // -------------------------------------------------------------------------
+  // Scenario I: Legacy Firestore/localStorage Config Hydration & Explicit Opt-Out
+  // -------------------------------------------------------------------------
+  const legacyCloudSnapshot: RoomRequirementConfig[] = [
+    {
+      roomId: 'DEWAN_BESAR',
+      screeningEnabled: true,
+      updatedAt: '2026-12-17T03:36:44.430Z',
+      updatedBy: 'Admin KPMBP',
+      questions: [
+        {
+          id: 'Q_BLUE_CHAIRS',
+          prompt: 'Menggunakan kerusi biru?',
+          answerType: 'YES_NO',
+          options: ['Ya', 'Tidak'],
+          required: true,
+          order: 1,
+          active: true,
+          helperText: 'Sila nyatakan keperluan kerusi tambahan bagi tujuan penyusunan dewan.',
+          followUpFields: [
+            {
+              id: 'F_BLUE_CHAIRS_QTY',
+              label: 'Bilangan yang diperlukan',
+              inputType: 'NUMBER',
+              required: true,
+              triggerOperator: 'EQUALS',
+              triggerValue: 'Ya',
+              min: 1,
+              max: 1000,
+            },
+          ],
+        },
+      ],
+      picCommunication: {
+        enabled: true,
+        picName: 'Nur Syahida Binti Rahamad',
+        picWhatsapp: '60126623364',
+        triggerMode: 'SPECIFIC_ANSWER',
+        triggerCondition: {
+          questionId: 'Q_BLUE_CHAIRS',
+          operator: 'EQUALS',
+          value: 'Ya',
+        },
+        messageTemplate: '',
+      },
+    },
+  ];
+
+  const hydrated = hydrateLegacyRoomScreeningConfigs(legacyCloudSnapshot, INITIAL_ROOM_SCREENING_CONFIGS);
+  const hydratedDewan = getActiveRoomScreeningConfig('DEWAN_BESAR', hydrated)!;
+  const hydratedQ = getActiveScreeningQuestions(hydratedDewan)[0];
+  assert.equal(hydratedQ.prompt, 'Menggunakan kerusi biru?', 'Admin custom prompt is preserved');
+  assert.equal(hydratedDewan.picCommunication.picName, 'Nur Syahida Binti Rahamad', 'Admin custom PIC name preserved');
+  assert.equal(hydratedDewan.picCommunication.picWhatsapp, '60126623364', 'Admin custom PIC WhatsApp preserved');
+  assert.equal(hydratedQ.followUpFields?.length, 0, 'Superseded legacy numeric follow-up field removed');
+
+  const hydratedModal = getTriggeredPriorPermissionConfig(hydratedQ, 'Ya');
+  assert.ok(hydratedModal, 'Selecting Ya triggers PriorPermissionModal on hydrated legacy config');
+  assert.equal(getTriggeredPriorPermissionConfig(hydratedQ, 'Tidak'), null, 'Selecting Tidak does not trigger popup');
+
+  const hydratedWa = buildPreBookingPicWhatsappUrl({
+    config: hydratedDewan,
+    question: hydratedQ,
+    modalConfig: hydratedModal,
+    requestedQuantity: 20,
+    roomName: 'Dewan Besar (Dewan Utama)',
+    dateDisplay: '2026-09-15',
+    timeDisplay: '08:30 - 09:30',
+    applicantName: 'En. Ali',
+    purpose: 'Taklimat',
+  });
+  assert.ok(hydratedWa?.whatsappUrl.startsWith('https://wa.me/60126623364?text='), 'Pre-booking WA uses admin-configured PIC number');
+
+  // Explicit admin opt-out (enabled: false) must NEVER be overridden
+  const explicitDisabledSnapshot: RoomRequirementConfig[] = [
+    {
+      ...legacyCloudSnapshot[0],
+      questions: [
+        {
+          ...legacyCloudSnapshot[0].questions[0],
+          priorPermissionModal: {
+            enabled: false,
+            triggerOperator: 'EQUALS',
+            triggerValue: 'Ya',
+            warningText: '',
+            quantityLabel: '',
+            declarationQuestion: '',
+          },
+        },
+      ],
+    },
+  ];
+  const afterOptOut = hydrateLegacyRoomScreeningConfigs(explicitDisabledSnapshot, INITIAL_ROOM_SCREENING_CONFIGS);
+  assert.equal(
+    getTriggeredPriorPermissionConfig(afterOptOut[0].questions[0], 'Ya'),
+    null,
+    'Explicit admin disabled priorPermissionModal is respected'
+  );
+  console.log('✔ Scenario I PASSED: Legacy config hydration, admin customizations preservation, and opt-out respect verified.\n');
 
   console.log('========================================================================');
   console.log('ALL ROOM SCREENING & PIC COMMUNICATION TESTS PASSED SUCCESSFULLY!');
