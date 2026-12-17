@@ -402,11 +402,19 @@ export function formatWhatsAppMessage(booking: AdHocBooking): string {
       ? '\n📋 *Saringan Keperluan:*\n' +
         booking.screeningResponses
           .map((r) => {
-            const followUpStr =
-              Array.isArray(r.followUps) && r.followUps.length > 0
-                ? ' (' + r.followUps.map((f) => `${f.label}: ${f.value}`).join(', ') + ')'
-                : '';
-            return `• ${r.questionPrompt}: *${r.answer}*${followUpStr}`;
+            const parts: string[] = [];
+            if (typeof r.requestedQuantity === 'number' && r.requestedQuantity > 0) {
+              const unit = r.quantityUnit ? ` ${r.quantityUnit}` : '';
+              parts.push(`${r.quantityLabel || 'Kuantiti'}: ${r.requestedQuantity}${unit}`);
+            }
+            if (r.selfDeclaration?.declared) {
+              parts.push(`Pengakuan Pemohon: ${r.selfDeclaration.confirmLabel || 'Sudah disahkan'}`);
+            }
+            if (Array.isArray(r.followUps) && r.followUps.length > 0) {
+              parts.push(...r.followUps.map((f) => `${f.label}: ${f.value}`));
+            }
+            const extraStr = parts.length > 0 ? ' (' + parts.join(', ') + ')' : '';
+            return `• ${r.questionPrompt}: *${r.answer}*${extraStr}`;
           })
           .join('\n')
       : '';

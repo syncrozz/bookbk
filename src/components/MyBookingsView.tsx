@@ -639,12 +639,23 @@ export const MyBookingsView: React.FC<MyBookingsViewProps> = ({
                             <div className="text-slate-600">{r.questionPrompt}</div>
                             <div className="font-bold text-slate-900">
                               Jawapan: {r.answer}
+                              {typeof r.requestedQuantity === 'number' && r.requestedQuantity > 0 && (
+                                <span className="text-indigo-700 font-semibold">
+                                  {' '}({r.quantityLabel || 'Kuantiti'}: {r.requestedQuantity}
+                                  {r.quantityUnit ? ` ${r.quantityUnit}` : ''})
+                                </span>
+                              )}
                               {Array.isArray(r.followUps) && r.followUps.length > 0 && (
                                 <span className="text-indigo-700 font-semibold">
                                   {' '}({r.followUps.map((f) => `${f.label}: ${f.value}`).join(', ')})
                                 </span>
                               )}
                             </div>
+                            {r.selfDeclaration?.declared && (
+                              <div className="text-[10.5px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2 py-0.5">
+                                Pengakuan Pemohon: <strong>{r.selfDeclaration.confirmLabel || 'Sudah disahkan'}</strong>
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>

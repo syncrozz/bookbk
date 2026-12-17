@@ -145,6 +145,22 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({ booking, onClose }) =>
                 <div key={resp.questionId} className="bg-white border border-slate-200 rounded-lg p-2 text-[11px] space-y-0.5">
                   <div className="text-slate-600 font-medium">{resp.questionPrompt}</div>
                   <div className="font-bold text-slate-900">Jawapan: {resp.answer}</div>
+                  {typeof resp.requestedQuantity === 'number' && resp.requestedQuantity > 0 && (
+                    <div className="text-indigo-900">
+                      <span className="text-slate-600">{resp.quantityLabel || 'Kuantiti'}:</span>{' '}
+                      <strong>
+                        {resp.requestedQuantity}
+                        {resp.quantityUnit ? ` ${resp.quantityUnit}` : ''}
+                      </strong>
+                    </div>
+                  )}
+                  {resp.selfDeclaration?.declared && (
+                    <div className="text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2 py-1 mt-1 text-[10.5px]">
+                      <strong>Pengakuan Pemohon:</strong>{' '}
+                      {resp.selfDeclaration.confirmLabel || 'Sudah disahkan'} —{' '}
+                      <span className="italic">{resp.selfDeclaration.declarationQuestion}</span>
+                    </div>
+                  )}
                   {Array.isArray(resp.followUps) && resp.followUps.length > 0 && (
                     <div className="pl-2 border-l-2 border-indigo-300 text-indigo-900 space-y-0.5 pt-0.5">
                       {resp.followUps.map((f) => (

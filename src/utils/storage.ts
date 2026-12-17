@@ -586,7 +586,19 @@ export function getStoredRoomScreeningConfigs(): RoomRequirementConfig[] {
     if (data) {
       const parsed = JSON.parse(data);
       if (Array.isArray(parsed)) {
-        return parsed;
+        return parsed.map((cfg: RoomRequirementConfig) => {
+          if (
+            cfg &&
+            cfg.updatedBy === 'Sistem Awal' &&
+            cfg.updatedAt === '2026-01-01T00:00:00.000Z'
+          ) {
+            const seedMatch = INITIAL_ROOM_SCREENING_CONFIGS.find(
+              (s) => s.roomId.toUpperCase() === (cfg.roomId || '').toUpperCase()
+            );
+            if (seedMatch) return seedMatch;
+          }
+          return cfg;
+        });
       }
     }
     return isCustomized ? [] : INITIAL_ROOM_SCREENING_CONFIGS;

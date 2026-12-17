@@ -862,6 +862,262 @@ export const AdminScreeningConfigSection: React.FC<AdminScreeningConfigSectionPr
                         </div>
                       ))}
                     </div>
+
+                    {/* Conditional Prior-Permission Popup Configuration */}
+                    <div className="pt-2 border-t border-slate-100 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-amber-900 text-[11px]">
+                          Popup Kebenaran Awal &amp; Pengakuan Pemohon (Pra-Tempahan)
+                        </span>
+                        <label className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg cursor-pointer text-[11px] font-bold text-amber-950">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(q.priorPermissionModal?.enabled)}
+                            onChange={(e) => {
+                              const enabled = e.target.checked;
+                              handleUpdateQuestion(q.id, {
+                                priorPermissionModal: {
+                                  enabled,
+                                  triggerOperator: q.priorPermissionModal?.triggerOperator || 'EQUALS',
+                                  triggerValue:
+                                    q.priorPermissionModal?.triggerValue ||
+                                    (q.answerType === 'YES_NO' ? 'Ya' : ''),
+                                  warningText: q.priorPermissionModal?.warningText || '',
+                                  quantityLabel: q.priorPermissionModal?.quantityLabel || '',
+                                  quantityUnit: q.priorPermissionModal?.quantityUnit || '',
+                                  quantityPlaceholder: q.priorPermissionModal?.quantityPlaceholder || '',
+                                  picButtonLabel: q.priorPermissionModal?.picButtonLabel || 'Hubungi PIC',
+                                  declarationQuestion: q.priorPermissionModal?.declarationQuestion || '',
+                                  confirmButtonLabel:
+                                    q.priorPermissionModal?.confirmButtonLabel || 'Sudah dan teruskan',
+                                  suppressPostBookingPicButton:
+                                    q.priorPermissionModal?.suppressPostBookingPicButton !== false,
+                                },
+                              });
+                            }}
+                            className="rounded text-amber-600 cursor-pointer"
+                          />
+                          <span>Aktifkan Popup Pra-Tempahan</span>
+                        </label>
+                      </div>
+
+                      {q.priorPermissionModal?.enabled && (
+                        <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3 space-y-2.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">
+                                Pencetus Popup Apabila Jawapan:
+                              </label>
+                              <select
+                                value={q.priorPermissionModal.triggerOperator}
+                                onChange={(e) =>
+                                  handleUpdateQuestion(q.id, {
+                                    priorPermissionModal: {
+                                      ...q.priorPermissionModal!,
+                                      triggerOperator: e.target.value as ScreeningConditionOperator,
+                                    },
+                                  })
+                                }
+                                className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-slate-800 font-semibold cursor-pointer"
+                              >
+                                {(Object.keys(OPERATOR_LABELS) as ScreeningConditionOperator[]).map(
+                                  (op) => (
+                                    <option key={op} value={op}>
+                                      {OPERATOR_LABELS[op]}
+                                    </option>
+                                  )
+                                )}
+                              </select>
+                            </div>
+
+                            {q.priorPermissionModal.triggerOperator !== 'NOT_EMPTY' && (
+                              <div>
+                                <label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">
+                                  Nilai Jawapan Pencetus:
+                                </label>
+                                {q.answerType === 'YES_NO' ||
+                                (q.answerType === 'DROPDOWN' && parentOptions.length > 0) ? (
+                                  <select
+                                    value={q.priorPermissionModal.triggerValue}
+                                    onChange={(e) =>
+                                      handleUpdateQuestion(q.id, {
+                                        priorPermissionModal: {
+                                          ...q.priorPermissionModal!,
+                                          triggerValue: e.target.value,
+                                        },
+                                      })
+                                    }
+                                    className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-slate-900 font-bold cursor-pointer"
+                                  >
+                                    <option value="">-- Pilih nilai --</option>
+                                    {parentOptions.map((opt) => (
+                                      <option key={opt} value={opt}>
+                                        {opt}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <input
+                                    type="text"
+                                    value={q.priorPermissionModal.triggerValue}
+                                    onChange={(e) =>
+                                      handleUpdateQuestion(q.id, {
+                                        priorPermissionModal: {
+                                          ...q.priorPermissionModal!,
+                                          triggerValue: e.target.value,
+                                        },
+                                      })
+                                    }
+                                    placeholder="Nilai pencetus"
+                                    className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-slate-900 font-semibold"
+                                  />
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          <div>
+                            <label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">
+                              Teks Amaran / Peringatan Dalam Popup:
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={q.priorPermissionModal.warningText}
+                              onChange={(e) =>
+                                handleUpdateQuestion(q.id, {
+                                  priorPermissionModal: {
+                                    ...q.priorPermissionModal!,
+                                    warningText: e.target.value,
+                                  },
+                                })
+                              }
+                              placeholder="cth: Sila dapatkan kebenaran pihak berkenaan terlebih dahulu..."
+                              className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-slate-900 font-semibold"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div className="sm:col-span-2">
+                              <label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">
+                                Label Input Kuantiti (Nombor Bulat Positif):
+                              </label>
+                              <input
+                                type="text"
+                                value={q.priorPermissionModal.quantityLabel}
+                                onChange={(e) =>
+                                  handleUpdateQuestion(q.id, {
+                                    priorPermissionModal: {
+                                      ...q.priorPermissionModal!,
+                                      quantityLabel: e.target.value,
+                                    },
+                                  })
+                                }
+                                placeholder="cth: Bilangan Unit Diperlukan"
+                                className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-slate-900 font-semibold"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">
+                                Unit (Pilihan):
+                              </label>
+                              <input
+                                type="text"
+                                value={q.priorPermissionModal.quantityUnit || ''}
+                                onChange={(e) =>
+                                  handleUpdateQuestion(q.id, {
+                                    priorPermissionModal: {
+                                      ...q.priorPermissionModal!,
+                                      quantityUnit: e.target.value,
+                                    },
+                                  })
+                                }
+                                placeholder="cth: pcs"
+                                className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-slate-900 font-semibold"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div>
+                              <label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">
+                                Label Butang WhatsApp PIC:
+                              </label>
+                              <input
+                                type="text"
+                                value={q.priorPermissionModal.picButtonLabel || ''}
+                                onChange={(e) =>
+                                  handleUpdateQuestion(q.id, {
+                                    priorPermissionModal: {
+                                      ...q.priorPermissionModal!,
+                                      picButtonLabel: e.target.value,
+                                    },
+                                  })
+                                }
+                                placeholder="cth: Hubungi PIC"
+                                className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-slate-900 font-semibold"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">
+                                Soalan Pengakuan Pemohon:
+                              </label>
+                              <input
+                                type="text"
+                                value={q.priorPermissionModal.declarationQuestion}
+                                onChange={(e) =>
+                                  handleUpdateQuestion(q.id, {
+                                    priorPermissionModal: {
+                                      ...q.priorPermissionModal!,
+                                      declarationQuestion: e.target.value,
+                                    },
+                                  })
+                                }
+                                placeholder="cth: Adakah anda telah mendapatkan kebenaran?"
+                                className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-slate-900 font-semibold"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10.5px] font-bold text-slate-600 mb-0.5">
+                                Teks Butang Pengesahan:
+                              </label>
+                              <input
+                                type="text"
+                                value={q.priorPermissionModal.confirmButtonLabel || ''}
+                                onChange={(e) =>
+                                  handleUpdateQuestion(q.id, {
+                                    priorPermissionModal: {
+                                      ...q.priorPermissionModal!,
+                                      confirmButtonLabel: e.target.value,
+                                    },
+                                  })
+                                }
+                                placeholder="cth: Sudah dan teruskan"
+                                className="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-slate-900 font-semibold"
+                              />
+                            </div>
+                          </div>
+
+                          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={q.priorPermissionModal.suppressPostBookingPicButton !== false}
+                              onChange={(e) =>
+                                handleUpdateQuestion(q.id, {
+                                  priorPermissionModal: {
+                                    ...q.priorPermissionModal!,
+                                    suppressPostBookingPicButton: e.target.checked,
+                                  },
+                                })
+                              }
+                              className="rounded text-amber-600 cursor-pointer"
+                            />
+                            <span>
+                              Jadikan butang WhatsApp dalam popup ini sebagai tindakan PIC utama (elak butang PIC berganda selepas tempahan disimpan)
+                            </span>
+                          </label>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 );
               })

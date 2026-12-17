@@ -9,14 +9,19 @@ import { checkRoomAvailability, formatWhatsAppMessage } from '../src/utils/avail
 import {
   buildBookingScreeningResponses,
   buildPicCommunicationInfo,
+  buildPreBookingPicWhatsappUrl,
   evaluatePicCommunicationRequired,
+  formatScreeningSummaryText,
   getActiveRoomScreeningConfig,
   getActiveScreeningQuestions,
   getRoomScreeningConfig,
+  getTriggeredPriorPermissionConfig,
   getVisibleFollowUps,
+  hasPreBookingModalPicHandled,
   normalizeWhatsappNumber,
   resolveRoomScreeningSyncDecision,
   shouldShowPicWhatsappAction,
+  validatePositiveWholeNumber,
   validateRoomRequirementConfig,
   validateScreeningResponses,
 } from '../src/utils/screeningEngine';
@@ -28,7 +33,14 @@ function runRoomScreeningTests() {
   console.log('========================================================================\n');
 
   const configs: RoomRequirementConfig[] = [
-    ...INITIAL_ROOM_SCREENING_CONFIGS,
+    ...INITIAL_ROOM_SCREENING_CONFIGS.map((cfg) => ({
+      ...cfg,
+      questions: cfg.questions.map((q) => ({
+        ...q,
+        priorPermissionModal: q.priorPermissionModal ? { ...q.priorPermissionModal } : undefined,
+      })),
+      picCommunication: { ...cfg.picCommunication },
+    })),
     {
       roomId: 'MAKMAL_ALFA',
       screeningEnabled: true,
@@ -90,6 +102,33 @@ function runRoomScreeningTests() {
       },
       updatedAt: '2026-06-01T00:00:00.000Z',
     },
+    {
+      roomId: 'AUDITORIUM',
+      screeningEnabled: true,
+      questions: [
+        {
+          id: 'Q_AV_TECH',
+          prompt: 'Adakah memerlukan sokongan teknikal AV khas?',
+          answerType: 'YES_NO',
+          options: ['Ya', 'Tidak'],
+          required: true,
+          order: 1,
+          active: true,
+        },
+      ],
+      picCommunication: {
+        enabled: true,
+        picName: 'Unit AV',
+        picWhatsapp: '013-7778899',
+        triggerMode: 'SPECIFIC_ANSWER',
+        triggerCondition: {
+          questionId: 'Q_AV_TECH',
+          operator: 'EQUALS',
+          value: 'Ya',
+        },
+      },
+      updatedAt: '2026-06-01T00:00:00.000Z',
+    },
   ];
 
   // -------------------------------------------------------------------------
@@ -116,62 +155,186 @@ function runRoomScreeningTests() {
   console.log('✔ Scenario A PASSED: Room without screening retains normal booking & zero PIC prompt.');
 
   // -------------------------------------------------------------------------
-  // Scenario B: Screening YES -> conditional follow-up shown, validated, saved
+  // Scenario B: Screening YES -> Prior Permission Popup, Pre-Booking WA URL & Self-Declaration
   // -------------------------------------------------------------------------
   const dewanCfg = getActiveRoomScreeningConfig('DEWAN_BESAR', configs);
   assert.ok(dewanCfg, 'DEWAN_BESAR initial config exists');
   const dewanQuestions = getActiveScreeningQuestions(dewanCfg);
   assert.equal(dewanQuestions.length, 1);
 
-  const visibleYes = getVisibleFollowUps(dewanQuestions[0], 'Ya');
-  assert.equal(visibleYes.length, 1, 'YES displays conditional blue chair follow-up field');
-  assert.equal(visibleYes[0].id, 'F_BLUE_CHAIRS_QTY');
+  const triggeredModal = getTriggeredPriorPermissionConfig(dewanQuestions[0], 'Ya');
+  assert.ok(triggeredModal, 'YES triggers prior-permission popup config');
+  assert.equal(
+    triggeredModal.warningText,
+    'Sila dapatkan kebenaran pihak UPPK terlebih dahulu untuk tempahan Kerusi Biru.'
+  );
+  assert.equal(triggeredModal.picButtonLabel, 'Hubungi PIC UPPK');
+  assert.equal(triggeredModal.declarationQuestion, 'Adakah anda telah mendapatkan kebenaran UPPK?');
+  assert.equal(triggeredModal.confirmButtonLabel, 'Sudah dan teruskan');
 
-  const invalidYesDraft: ScreeningDraftMap = {
-    Q_BLUE_CHAIRS: { answer: 'Ya', followUps: {} },
-  };
-  const missingFollowUpCheck = validateScreeningResponses(dewanQuestions, invalidYesDraft);
-  assert.equal(missingFollowUpCheck.valid, false, 'Missing mandatory follow-up blocks save');
-  assert.ok(missingFollowUpCheck.errors['Q_BLUE_CHAIRS__F_BLUE_CHAIRS_QTY']);
+  assert.equal(normalizeWhatsappNumber('014-5313 756'), '60145313756');
 
-  const zeroQtyDraft: ScreeningDraftMap = {
-    Q_BLUE_CHAIRS: { answer: 'Ya', followUps: { F_BLUE_CHAIRS_QTY: '0' } },
-  };
-  const minQtyCheck = validateScreeningResponses(dewanQuestions, zeroQtyDraft);
-  assert.equal(minQtyCheck.valid, false, 'Follow-up min=1 rejects 0');
+  // Single-day pre-booking WhatsApp URL check
+  const preBookingWaSingle = buildPreBookingPicWhatsappUrl({
+    config: dewanCfg,
+    question: dewanQuestions[0],
+    modalConfig: triggeredModal,
+    requestedQuantity: 20,
+    roomName: 'Dewan Besar (Dewan Utama)',
+    dateDisplay: '2026-09-15',
+    timeDisplay: '14:30 - 17:30',
+    applicantName: 'Pn. Tahira Mohamed',
+    purpose: 'Seminar Keusahawanan (Taklimat / Program)',
+  });
+  assert.ok(preBookingWaSingle, 'Pre-booking PIC WhatsApp payload generated');
+  assert.ok(preBookingWaSingle.whatsappUrl.startsWith('https://wa.me/60145313756?text='), 'Valid wa.me URL');
+  const decodedSingle = decodeURIComponent(preBookingWaSingle.whatsappUrl.split('?text=')[1]);
+  assert.ok(decodedSingle.includes('Dewan Besar'), 'Pre-booking WA includes room name');
+  assert.ok(decodedSingle.includes('2026-09-15'), 'Pre-booking WA includes booking date');
+  assert.ok(decodedSingle.includes('14:30 - 17:30'), 'Pre-booking WA includes booking time');
+  assert.ok(decodedSingle.includes('Pn. Tahira Mohamed'), 'Pre-booking WA includes applicant name');
+  assert.ok(decodedSingle.includes('Seminar Keusahawanan'), 'Pre-booking WA includes programme/purpose');
+  assert.ok(decodedSingle.includes('20 pcs'), 'Pre-booking WA includes requested quantity & unit');
+
+  // Multi-day pre-booking WhatsApp URL check
+  const preBookingWaMulti = buildPreBookingPicWhatsappUrl({
+    config: dewanCfg,
+    question: dewanQuestions[0],
+    modalConfig: triggeredModal,
+    requestedQuantity: 45,
+    roomName: 'Dewan Besar (Dewan Utama)',
+    dateDisplay: '2026-10-11 hingga 2026-10-13 (3 hari)',
+    timeDisplay: '16:00 - 23:00',
+    applicantName: 'En. Zaki',
+    purpose: 'Program 3 Hari',
+  });
+  assert.ok(preBookingWaMulti);
+  const decodedMulti = decodeURIComponent(preBookingWaMulti.whatsappUrl.split('?text=')[1]);
+  assert.ok(decodedMulti.includes('2026-10-11 hingga 2026-10-13 (3 hari)'));
+  assert.ok(decodedMulti.includes('45 pcs'));
 
   const validYesDraft: ScreeningDraftMap = {
-    Q_BLUE_CHAIRS: { answer: 'Ya', followUps: { F_BLUE_CHAIRS_QTY: '180' } },
+    Q_BLUE_CHAIRS: {
+      answer: 'Ya',
+      followUps: {},
+      priorPermission: {
+        quantity: '20',
+        declared: true,
+        declaredAt: '2026-09-01T08:00:00.000Z',
+      },
+    },
   };
   assert.equal(validateScreeningResponses(dewanQuestions, validYesDraft).valid, true);
   const savedYesResponses = buildBookingScreeningResponses(dewanQuestions, validYesDraft);
   assert.equal(savedYesResponses.length, 1);
   assert.equal(savedYesResponses[0].answer, 'Ya');
-  assert.equal(savedYesResponses[0].followUps?.[0]?.value, '180');
-  console.log('✔ Scenario B PASSED: Screening YES shows follow-up, enforces mandatory validation, and saves answers.');
+  assert.equal(savedYesResponses[0].requestedQuantity, 20);
+  assert.equal(savedYesResponses[0].quantityUnit, 'pcs');
+  assert.equal(savedYesResponses[0].selfDeclaration?.declared, true);
+  assert.equal(
+    savedYesResponses[0].selfDeclaration?.declarationQuestion,
+    'Adakah anda telah mendapatkan kebenaran UPPK?'
+  );
+  console.log('✔ Scenario B PASSED: Screening YES triggers popup, builds pre-booking WA URL, & saves declaration.');
 
   // -------------------------------------------------------------------------
-  // Scenario C: Screening NO -> follow-up hidden & ignored
+  // Scenario C: Screening NO -> no popup, clears stale priorPermission, saves cleanly
   // -------------------------------------------------------------------------
-  const visibleNo = getVisibleFollowUps(dewanQuestions[0], 'Tidak');
-  assert.equal(visibleNo.length, 0, 'NO hides conditional follow-up field');
+  const triggeredNo = getTriggeredPriorPermissionConfig(dewanQuestions[0], 'Tidak');
+  assert.equal(triggeredNo, null, 'NO does not trigger prior-permission popup');
 
-  // Even if stale draft value remains from toggling Ya -> Tidak, hidden follow-up is ignored and not saved
   const staleNoDraft: ScreeningDraftMap = {
-    Q_BLUE_CHAIRS: { answer: 'Tidak', followUps: { F_BLUE_CHAIRS_QTY: '180' } },
+    Q_BLUE_CHAIRS: {
+      answer: 'Tidak',
+      followUps: {},
+      priorPermission: {
+        quantity: '20',
+        declared: true,
+        declaredAt: '2026-09-01T08:00:00.000Z',
+      },
+    },
   };
   assert.equal(validateScreeningResponses(dewanQuestions, staleNoDraft).valid, true);
   const savedNoResponses = buildBookingScreeningResponses(dewanQuestions, staleNoDraft);
   assert.equal(savedNoResponses.length, 1);
   assert.equal(savedNoResponses[0].answer, 'Tidak');
-  assert.equal(savedNoResponses[0].followUps, undefined, 'Hidden follow-up must NOT be saved');
-  console.log('✔ Scenario C PASSED: Screening NO hides follow-up and allows saving cleanly.');
+  assert.equal(savedNoResponses[0].requestedQuantity, undefined, 'NO must NOT save requestedQuantity');
+  assert.equal(savedNoResponses[0].selfDeclaration, undefined, 'NO must NOT save selfDeclaration');
+  console.log('✔ Scenario C PASSED: Screening NO skips popup, ignores stale declaration, and saves cleanly.');
 
   // -------------------------------------------------------------------------
-  // Scenario D: PIC Communication Triggered -> Valid wa.me URL + encoded info
+  // Scenario D: Positive whole-number validation, No-Bypass enforcement, & generic followUpFields
   // -------------------------------------------------------------------------
-  assert.equal(normalizeWhatsappNumber('014-5313 756'), '60145313756');
-  const picTriggered = buildPicCommunicationInfo(
+  for (const invalidQty of ['', '0', '-5', '2.5', 'abc', ' 0 ']) {
+    assert.equal(
+      validatePositiveWholeNumber(invalidQty).valid,
+      false,
+      `Quantity "${invalidQty}" must be rejected`
+    );
+    const badQtyDraft: ScreeningDraftMap = {
+      Q_BLUE_CHAIRS: {
+        answer: 'Ya',
+        followUps: {},
+        priorPermission: {
+          quantity: invalidQty,
+          declared: true,
+        },
+      },
+    };
+    assert.equal(
+      validateScreeningResponses(dewanQuestions, badQtyDraft).valid,
+      false,
+      `Booking submission must reject invalid quantity "${invalidQty}"`
+    );
+  }
+  assert.equal(validatePositiveWholeNumber('1').value, 1);
+  assert.equal(validatePositiveWholeNumber('20').value, 20);
+
+  // Bypass prevention: Ya + valid quantity + declared: false MUST fail validation
+  const bypassDraft: ScreeningDraftMap = {
+    Q_BLUE_CHAIRS: {
+      answer: 'Ya',
+      followUps: {},
+      priorPermission: {
+        quantity: '20',
+        declared: false,
+      },
+    },
+  };
+  const bypassCheck = validateScreeningResponses(dewanQuestions, bypassDraft);
+  assert.equal(bypassCheck.valid, false, 'Cannot bypass popup without self-declaration');
+  assert.ok(bypassCheck.errors['Q_BLUE_CHAIRS']);
+
+  // Generic inline conditional followUpFields still works independently (MAKMAL_ALFA)
+  const labCfg = getActiveRoomScreeningConfig('MAKMAL_ALFA', configs);
+  const labQuestions = getActiveScreeningQuestions(labCfg);
+  assert.equal(getVisibleFollowUps(labQuestions[0], 'Lain-lain').length, 1);
+  assert.equal(getVisibleFollowUps(labQuestions[0], 'VS Code & Node.js').length, 0);
+
+  const missingLabFollowUp: ScreeningDraftMap = {
+    Q_SOFTWARE: { answer: 'Lain-lain', followUps: {} },
+    Q_PC_COUNT: { answer: '30', followUps: {} },
+  };
+  assert.equal(validateScreeningResponses(labQuestions, missingLabFollowUp).valid, false);
+
+  const labDraft: ScreeningDraftMap = {
+    Q_SOFTWARE: { answer: 'Lain-lain', followUps: { F_SOFTWARE_OTHER: 'Android Studio 2025' } },
+    Q_PC_COUNT: { answer: '30', followUps: {} },
+    Q_TECH_NOTE: { answer: 'Perlu akses internet', followUps: {} },
+  };
+  assert.equal(validateScreeningResponses(labQuestions, labDraft).valid, true);
+  const labResponses = buildBookingScreeningResponses(labQuestions, labDraft);
+  assert.equal(labResponses.length, 3);
+  assert.equal(labResponses[0].followUps?.[0]?.value, 'Android Studio 2025');
+  console.log('✔ Scenario D PASSED: Whole-number validation, popup no-bypass guard, and inline follow-ups verified.');
+
+  // -------------------------------------------------------------------------
+  // Scenario E: Post-booking PIC Suppression for Pre-Booking Modal + Generic Post-Booking PIC Preserved
+  // -------------------------------------------------------------------------
+  // DEWAN_BESAR pre-booking modal handles PIC WhatsApp -> no duplicate post-booking PIC button
+  assert.equal(hasPreBookingModalPicHandled(dewanCfg, savedYesResponses), true);
+  assert.equal(evaluatePicCommunicationRequired(dewanCfg, savedYesResponses), false);
+  const dewanPostBookingPicYes = buildPicCommunicationInfo(
     {
       id: 'BK-2026-9901',
       roomId: 'DEWAN_BESAR',
@@ -180,26 +343,61 @@ function runRoomScreeningTests() {
       startTime: '14:30',
       endTime: '17:30',
       applicantName: 'Pn. Tahira Mohamed',
-      applicantPhone: '012-9876543',
-      department: 'Jabatan Perdagangan',
-      title: 'Seminar Keusahawanan (DEWAN BESAR)',
-      purposeCategory: 'Taklimat / Program',
-      paxCount: 250,
+      title: 'Seminar Keusahawanan',
     },
     dewanCfg,
     savedYesResponses
   );
-  assert.ok(picTriggered, 'PIC communication must trigger when answer is Ya');
-  assert.equal(picTriggered.required, true);
-  assert.ok(picTriggered.whatsappUrl.startsWith('https://wa.me/60145313756?text='), 'Valid wa.me URL');
-  const decodedMsg = decodeURIComponent(picTriggered.whatsappUrl.split('?text=')[1]);
-  assert.ok(decodedMsg.includes('BK-2026-9901'), 'Prefilled message includes Booking ID');
-  assert.ok(decodedMsg.includes('Dewan Besar'), 'Prefilled message includes room name');
-  assert.ok(decodedMsg.includes('Pn. Tahira Mohamed'), 'Prefilled message includes applicant');
-  assert.ok(decodedMsg.includes('Ya'), 'Prefilled message includes screening answer');
-  assert.ok(decodedMsg.includes('180'), 'Prefilled message includes follow-up quantity');
+  assert.equal(
+    dewanPostBookingPicYes,
+    undefined,
+    'Duplicate post-booking PIC WhatsApp button omitted when pre-booking modal handles PIC contact'
+  );
 
-  // Also test PIC-only room without screening (ALWAYS_ON_BOOKING + custom template)
+  // DEWAN_BESAR with Tidak -> no post-booking PIC either
+  assert.equal(evaluatePicCommunicationRequired(dewanCfg, savedNoResponses), false);
+  assert.equal(
+    buildPicCommunicationInfo(
+      {
+        id: 'BK-2026-9903',
+        roomId: 'DEWAN_BESAR',
+        roomName: 'Dewan Besar (Dewan Utama)',
+        date: '2026-09-15',
+        startTime: '08:30',
+        endTime: '10:30',
+        applicantName: 'Pn. Tahira Mohamed',
+        title: 'Taklimat',
+      },
+      dewanCfg,
+      savedNoResponses
+    ),
+    undefined
+  );
+
+  // Generic post-booking SPECIFIC_ANSWER room (AUDITORIUM without priorPermissionModal) still works
+  const audCfg = getActiveRoomScreeningConfig('AUDITORIUM', configs)!;
+  const audQuestions = getActiveScreeningQuestions(audCfg);
+  const audResponses = buildBookingScreeningResponses(audQuestions, {
+    Q_AV_TECH: { answer: 'Ya', followUps: {} },
+  });
+  const audPic = buildPicCommunicationInfo(
+    {
+      id: 'BK-2026-9905',
+      roomId: 'AUDITORIUM',
+      roomName: 'Auditorium',
+      date: '2026-09-18',
+      startTime: '09:00',
+      endTime: '12:00',
+      applicantName: 'Dr. Aminah',
+      title: 'Konvensyen Inovasi',
+    },
+    audCfg,
+    audResponses
+  );
+  assert.ok(audPic, 'Post-booking PIC WhatsApp still triggers for non-modal SPECIFIC_ANSWER rooms');
+  assert.ok(audPic.whatsappUrl.startsWith('https://wa.me/60137778899?text='));
+
+  // PIC-only room without screening (BK05 ALWAYS_ON_BOOKING + custom template)
   const bk05Cfg = getRoomScreeningConfig('BK05', configs);
   const bk05Pic = buildPicCommunicationInfo(
     {
@@ -221,43 +419,8 @@ function runRoomScreeningTests() {
     bk05Pic.prefilledMessage,
     'Makluman BK-2026-9902 untuk BK05 pada 2026-09-16 (08:30 - 10:30) oleh En. Hafiz.'
   );
-  console.log('✔ Scenario D PASSED: PIC WhatsApp trigger, normalization, custom template, and URL encoding verified.');
 
-  // -------------------------------------------------------------------------
-  // Scenario E: PIC Communication Condition NOT Met -> omitted, booking saves
-  // -------------------------------------------------------------------------
-  assert.equal(
-    evaluatePicCommunicationRequired(dewanCfg, savedNoResponses),
-    false,
-    'Condition NOT met when user answers Tidak'
-  );
-  const picNotTriggered = buildPicCommunicationInfo(
-    {
-      id: 'BK-2026-9903',
-      roomId: 'DEWAN_BESAR',
-      roomName: 'Dewan Besar (Dewan Utama)',
-      date: '2026-09-15',
-      startTime: '08:30',
-      endTime: '10:30',
-      applicantName: 'Pn. Tahira Mohamed',
-      title: 'Taklimat',
-    },
-    dewanCfg,
-    savedNoResponses
-  );
-  assert.equal(picNotTriggered, undefined, 'WhatsApp PIC button omitted when condition is not met');
-
-  // Screening enabled + PIC disabled room (MAKMAL_ALFA)
-  const labCfg = getActiveRoomScreeningConfig('MAKMAL_ALFA', configs);
-  const labQuestions = getActiveScreeningQuestions(labCfg);
-  const labDraft: ScreeningDraftMap = {
-    Q_SOFTWARE: { answer: 'Lain-lain', followUps: { F_SOFTWARE_OTHER: 'Android Studio 2025' } },
-    Q_PC_COUNT: { answer: '30', followUps: {} },
-    Q_TECH_NOTE: { answer: 'Perlu akses internet', followUps: {} },
-  };
-  assert.equal(validateScreeningResponses(labQuestions, labDraft).valid, true);
-  const labResponses = buildBookingScreeningResponses(labQuestions, labDraft);
-  assert.equal(labResponses.length, 3);
+  // Screening-only room without PIC (MAKMAL_ALFA)
   assert.equal(
     buildPicCommunicationInfo(
       {
@@ -276,7 +439,7 @@ function runRoomScreeningTests() {
     undefined,
     'Screening-only room without PIC does NOT emit PIC communication info'
   );
-  console.log('✔ Scenario E PASSED: PIC omitted when condition not met or PIC disabled; booking still saves.');
+  console.log('✔ Scenario E PASSED: Post-booking deduplication & generic PIC configurations verified.');
 
   // -------------------------------------------------------------------------
   // Scenario F: Multi-room config isolation & historical snapshot immutability
@@ -301,48 +464,46 @@ function runRoomScreeningTests() {
     status: 'CONFIRMED',
     createdAt: '2026-09-01T08:00:00.000Z',
     screeningResponses: savedYesResponses,
-    picCommunication: picTriggered,
   };
   // Admin modifies DEWAN_BESAR config later -> existing saved booking retains its own snapshot
   configs[0].questions[0].prompt = 'Soalan Baharu Selepas Kemaskini';
+  configs[0].questions[0].priorPermissionModal!.declarationQuestion = 'Soalan Pengakuan Baharu';
   assert.equal(
     savedHistoricalBooking.screeningResponses?.[0].questionPrompt,
     'Adakah tempahan ini memerlukan penggunaan kerusi biru?',
     'Historical booking keeps original question text snapshot'
   );
+  assert.equal(
+    savedHistoricalBooking.screeningResponses?.[0].requestedQuantity,
+    20,
+    'Historical booking keeps requestedQuantity snapshot'
+  );
+  assert.equal(
+    savedHistoricalBooking.screeningResponses?.[0].selfDeclaration?.declarationQuestion,
+    'Adakah anda telah mendapatkan kebenaran UPPK?',
+    'Historical booking keeps selfDeclaration snapshot'
+  );
   console.log('✔ Scenario F PASSED: Multi-room isolation and historical booking snapshot immutability verified.');
 
   // -------------------------------------------------------------------------
-  // Scenario G: Single-day & multi-day compatibility + Firestore sanitization + admin config validation
+  // Scenario G: Availability regression, summary formatting, Firestore sanitization, & admin config validation
   // -------------------------------------------------------------------------
-  const multiDayPic = buildPicCommunicationInfo(
-    {
-      id: 'BK-2026-SERIES-D1',
-      roomId: 'DEWAN_BESAR',
-      roomName: 'Dewan Besar (Dewan Utama)',
-      date: '2026-10-11',
-      startTime: '16:00',
-      endTime: '23:00',
-      applicantName: 'En. Zaki',
-      title: 'Program 3 Hari',
-      totalSeriesDays: 3,
-      seriesDates: ['2026-10-11', '2026-10-12', '2026-10-13'],
-    },
-    dewanCfg,
-    savedYesResponses
-  );
-  assert.ok(multiDayPic?.prefilledMessage.includes('2026-10-11 hingga 2026-10-13 (3 hari)'));
-
   const dewanRoom = INITIAL_ROOMS.find((r) => r.id === 'DEWAN_BESAR')!;
   const availCheck = checkRoomAvailability(dewanRoom, '2026-10-11', '16:00', '23:00', [], [savedHistoricalBooking], []);
   assert.equal(availCheck.status, 'AVAILABLE', 'Availability engine unaffected by screening fields');
 
-  const waShareMsg = formatWhatsAppMessage(savedHistoricalBooking);
-  assert.ok(waShareMsg.includes('Saringan Keperluan') && waShareMsg.includes('180'));
+  const summaryText = formatScreeningSummaryText(savedYesResponses);
+  assert.ok(summaryText.includes('20 pcs'), 'Summary includes requestedQuantity & unit');
+  assert.ok(summaryText.includes('Pengakuan Pemohon'), 'Summary labels self-declaration accurately');
 
-  const sanitizedCfg = sanitizeForFirestore(sanitizeRoomRequirementConfig(configs[1]));
+  const waShareMsg = formatWhatsAppMessage(savedHistoricalBooking);
+  assert.ok(waShareMsg.includes('Saringan Keperluan') && waShareMsg.includes('20 pcs'));
+  assert.ok(waShareMsg.includes('Pengakuan Pemohon'));
+
+  const sanitizedCfg = sanitizeForFirestore(sanitizeRoomRequirementConfig(configs[0]));
   assert.equal(JSON.stringify(sanitizedCfg).includes('undefined'), false);
 
+  assert.equal(validateRoomRequirementConfig(configs[0]).valid, true);
   assert.equal(validateRoomRequirementConfig(configs[1]).valid, true);
   assert.equal(
     validateRoomRequirementConfig({
@@ -360,10 +521,44 @@ function runRoomScreeningTests() {
     false,
     'Rejects SPECIFIC_ANSWER PIC trigger when screening is disabled'
   );
-  console.log('✔ Scenario G PASSED: Multi-day range, availability regression, Firestore sanitization, and admin validation verified.');
+  assert.equal(
+    validateRoomRequirementConfig({
+      roomId: 'BK01',
+      screeningEnabled: true,
+      questions: [
+        {
+          id: 'Q1',
+          prompt: 'Soalan Uji',
+          answerType: 'YES_NO',
+          options: ['Ya', 'Tidak'],
+          required: true,
+          order: 1,
+          active: true,
+          priorPermissionModal: {
+            enabled: true,
+            triggerOperator: 'EQUALS',
+            triggerValue: 'Ya',
+            warningText: '',
+            quantityLabel: 'Kuantiti',
+            declarationQuestion: 'Sudah?',
+          },
+        },
+      ],
+      picCommunication: {
+        enabled: false,
+        picName: '',
+        picWhatsapp: '',
+        triggerMode: 'ALWAYS_ON_BOOKING',
+      },
+      updatedAt: '2026-06-01T00:00:00.000Z',
+    }).valid,
+    false,
+    'Rejects priorPermissionModal missing warningText'
+  );
+  console.log('✔ Scenario G PASSED: Availability regression, summary, Firestore sanitization, and admin validation verified.');
 
   // -------------------------------------------------------------------------
-  // Scenario H: Gate defect fixes (sync_failed guard, sync freshness, phone edge cases)
+  // Scenario H: Gate defect guards (sync_failed guard, sync freshness, E.164 bounds)
   // -------------------------------------------------------------------------
   assert.equal(normalizeWhatsappNumber('+60 014-5313756'), '60145313756');
   assert.equal(normalizeWhatsappNumber('00600145313756'), '60145313756');
@@ -388,7 +583,7 @@ function runRoomScreeningTests() {
     shouldShowPicWhatsappAction({
       status: 'CONFIRMED',
       syncStatus: 'synced',
-      picCommunication: picTriggered,
+      picCommunication: audPic,
     }),
     true
   );
@@ -396,7 +591,7 @@ function runRoomScreeningTests() {
     shouldShowPicWhatsappAction({
       status: 'PENDING',
       syncStatus: 'sync_failed',
-      picCommunication: picTriggered,
+      picCommunication: audPic,
     }),
     false,
     'Failed booking submissions (sync_failed) must NEVER trigger PIC WhatsApp action'
@@ -405,7 +600,7 @@ function runRoomScreeningTests() {
     shouldShowPicWhatsappAction({
       status: 'REJECTED',
       syncStatus: 'synced',
-      picCommunication: picTriggered,
+      picCommunication: audPic,
     }),
     false,
     'Rejected bookings must NEVER trigger PIC WhatsApp action'
@@ -414,7 +609,7 @@ function runRoomScreeningTests() {
     shouldShowPicWhatsappAction({
       status: 'CANCELLED',
       syncStatus: 'synced',
-      picCommunication: picTriggered,
+      picCommunication: audPic,
     }),
     false,
     'Cancelled bookings must NEVER trigger PIC WhatsApp action'

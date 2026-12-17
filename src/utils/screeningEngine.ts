@@ -4,6 +4,7 @@ import {
   BookingScreeningFollowUpAnswer,
   BookingScreeningResponse,
   PicCommunicationConfig,
+  PriorPermissionModalConfig,
   RoomRequirementConfig,
   ScreeningConditionOperator,
   ScreeningDraftMap,
@@ -149,6 +150,36 @@ export function getVisibleFollowUps(
   );
 }
 
+export function validatePositiveWholeNumber(
+  raw: string | number | undefined | null
+): { valid: boolean; value?: number; error?: string } {
+  const str = String(raw ?? '').trim();
+  if (!str) {
+    return { valid: false, error: 'Sila masukkan kuantiti yang diperlukan.' };
+  }
+  if (!/^\d+$/.test(str)) {
+    return {
+      valid: false,
+      error: 'Kuantiti mestilah nombor bulat positif sahaja (tiada perpuluhan, negatif, atau huruf).',
+    };
+  }
+  const num = Number(str);
+  if (!Number.isSafeInteger(num) || num < 1) {
+    return { valid: false, error: 'Kuantiti mestilah nombor bulat positif (sekurang-kurangnya 1).' };
+  }
+  return { valid: true, value: num };
+}
+
+export function getTriggeredPriorPermissionConfig(
+  question: ScreeningQuestion,
+  rawAnswer: string | undefined | null
+): PriorPermissionModalConfig | null {
+  const cfg = question.priorPermissionModal;
+  if (!cfg || !cfg.enabled) return null;
+  const matched = evaluateScreeningCondition(rawAnswer, cfg.triggerOperator, cfg.triggerValue);
+  return matched ? cfg : null;
+}
+
 export function validateScreeningResponses(
   questions: ScreeningQuestion[],
   draftAnswers: ScreeningDraftMap
@@ -194,6 +225,23 @@ export function validateScreeningResponses(
           setError(q.id, `Sila pilih Ya atau Tidak bagi "${q.prompt}".`);
           continue;
         }
+      }
+    }
+
+    // Validate conditional prior-permission popup completion (cannot be bypassed)
+    const triggeredPriorModal = getTriggeredPriorPermissionConfig(q, answer);
+    if (triggeredPriorModal) {
+      const qtyCheck = validatePositiveWholeNumber(draft?.priorPermission?.quantity);
+      if (!qtyCheck.valid) {
+        setError(q.id, qtyCheck.error || `Sila masukkan kuantiti sah bagi "${q.prompt}".`);
+        continue;
+      }
+      if (!draft?.priorPermission?.declared) {
+        setError(
+          q.id,
+          `Sila lengkapkan pengesahan kebenaran PIC bagi "${q.prompt}" sebelum menghantar tempahan.`
+        );
+        continue;
       }
     }
 
@@ -274,6 +322,24 @@ export function buildBookingScreeningResponses(
       responseItem.followUps = followUps;
     }
 
+    const triggeredPriorModal = getTriggeredPriorPermissionConfig(q, answer);
+    if (triggeredPriorModal && draft?.priorPermission?.declared) {
+      const qtyCheck = validatePositiveWholeNumber(draft.priorPermission.quantity);
+      if (qtyCheck.valid && qtyCheck.value !== undefined) {
+        responseItem.requestedQuantity = qtyCheck.value;
+        responseItem.quantityLabel = (triggeredPriorModal.quantityLabel || 'Kuantiti').trim();
+        if (triggeredPriorModal.quantityUnit?.trim()) {
+          responseItem.quantityUnit = triggeredPriorModal.quantityUnit.trim();
+        }
+      }
+      responseItem.selfDeclaration = {
+        declared: true,
+        declarationQuestion: (triggeredPriorModal.declarationQuestion || '').trim(),
+        confirmLabel: (triggeredPriorModal.confirmButtonLabel || 'Sudah dan teruskan').trim(),
+        declaredAt: draft.priorPermission.declaredAt || new Date().toISOString(),
+      };
+    }
+
     results.push(responseItem);
   }
 
@@ -303,6 +369,79 @@ export function normalizeWhatsappNumber(phone: string | undefined | null): strin
   return digits;
 }
 
+export function hasPreBookingModalPicHandled(
+  config: RoomRequirementConfig | null | undefined,
+  responses: BookingScreeningResponse[] | undefined | null
+): boolean {
+  if (!config || !config.screeningEnabled || !Array.isArray(config.questions)) {
+    return false;
+  }
+  const safeResponses = Array.isArray(responses) ? responses : [];
+  for (const resp of safeResponses) {
+    const matchedQuestion = config.questions.find((q) => q.id === resp.questionId);
+    if (!matchedQuestion) continue;
+    const triggeredModal = getTriggeredPriorPermissionConfig(matchedQuestion, resp.answer);
+    if (triggeredModal && triggeredModal.suppressPostBookingPicButton !== false) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function buildPreBookingPicWhatsappUrl(params: {
+  config: RoomRequirementConfig | null | undefined;
+  question: ScreeningQuestion;
+  modalConfig: PriorPermissionModalConfig;
+  requestedQuantity: number;
+  roomName: string;
+  dateDisplay: string;
+  timeDisplay: string;
+  applicantName?: string;
+  purpose?: string;
+  notes?: string;
+}): { whatsappUrl: string; message: string; picName: string; picWhatsapp: string } | null {
+  const { config, question, modalConfig, requestedQuantity, roomName, dateDisplay, timeDisplay, applicantName, purpose, notes } = params;
+  if (!config?.picCommunication?.enabled) return null;
+
+  const digits = normalizeWhatsappNumber(config.picCommunication.picWhatsapp);
+  if (digits.length < 8 || digits.length > 15) return null;
+
+  const picName = (config.picCommunication.picName || 'Pegawai Bertugas (PIC)').trim();
+  const unit = (modalConfig.quantityUnit || '').trim();
+  const qtyText = unit ? `${requestedQuantity} ${unit}` : String(requestedQuantity);
+  const qtyLabel = (modalConfig.quantityLabel || 'Kuantiti Diperlukan').trim();
+  const applicantText = (applicantName || '').trim() || '(Belum diisi)';
+  const purposeText = (purpose || '').trim() || '-';
+
+  const lines: string[] = [
+    `Assalamualaikum / Salam Sejahtera ${picName},`,
+    '',
+    `Permohonan kebenaran keperluan ruang bagi tempahan melalui *BookBK KPMBP*:`,
+    `• *Ruang:* ${roomName}`,
+    `• *Tarikh:* ${dateDisplay}`,
+    `• *Masa:* ${timeDisplay}`,
+    `• *Pemohon:* ${applicantText}`,
+    `• *Program / Tujuan:* ${purposeText}`,
+    `• *Keperluan:* ${question.prompt}`,
+    `• *${qtyLabel}:* ${qtyText}`,
+  ];
+
+  if (notes && notes.trim()) {
+    lines.push(`• *Catatan:* ${notes.trim()}`);
+  }
+
+  lines.push('');
+  lines.push('Mohon pertimbangan dan kebenaran pihak tuan/puan. Terima kasih.');
+
+  const message = lines.join('\n');
+  return {
+    whatsappUrl: `https://wa.me/${digits}?text=${encodeURIComponent(message)}`,
+    message,
+    picName,
+    picWhatsapp: digits,
+  };
+}
+
 export function evaluatePicCommunicationRequired(
   config: RoomRequirementConfig | null | undefined,
   responses: BookingScreeningResponse[] | undefined | null
@@ -313,6 +452,11 @@ export function evaluatePicCommunicationRequired(
 
   const normalizedPhone = normalizeWhatsappNumber(config.picCommunication.picWhatsapp);
   if (normalizedPhone.length < 8 || normalizedPhone.length > 15) {
+    return false;
+  }
+
+  // Avoid duplicate post-booking PIC WhatsApp action when the pre-booking modal already handles PIC contact
+  if (hasPreBookingModalPicHandled(config, responses)) {
     return false;
   }
 
@@ -353,6 +497,15 @@ export function formatScreeningSummaryText(
   return responses
     .map((resp, idx) => {
       const lines = [`${idx + 1}. ${resp.questionPrompt}\n   Jawapan: ${resp.answer}`];
+      if (typeof resp.requestedQuantity === 'number' && resp.requestedQuantity > 0) {
+        const unit = resp.quantityUnit ? ` ${resp.quantityUnit}` : '';
+        lines.push(`   • ${resp.quantityLabel || 'Kuantiti'}: ${resp.requestedQuantity}${unit}`);
+      }
+      if (resp.selfDeclaration?.declared) {
+        lines.push(
+          `   • Pengakuan Pemohon: ${resp.selfDeclaration.confirmLabel || 'Sudah disahkan'} (${resp.selfDeclaration.declarationQuestion})`
+        );
+      }
       if (Array.isArray(resp.followUps) && resp.followUps.length > 0) {
         resp.followUps.forEach((f) => {
           lines.push(`   • ${f.label}: ${f.value}`);
@@ -555,6 +708,33 @@ export function validateRoomRequirementConfig(
               error: `Medan susulan senarai "${f.label}" mesti mempunyai sekurang-kurangnya 2 pilihan.`,
             };
           }
+        }
+      }
+      if (q.priorPermissionModal?.enabled) {
+        const pm = q.priorPermissionModal;
+        if (pm.triggerOperator !== 'NOT_EMPTY' && (!pm.triggerValue || !pm.triggerValue.trim())) {
+          return {
+            valid: false,
+            error: `Popup kebenaran awal bagi "${q.prompt}" mesti mempunyai nilai pencetus (trigger value).`,
+          };
+        }
+        if (!pm.warningText || !pm.warningText.trim()) {
+          return {
+            valid: false,
+            error: `Popup kebenaran awal bagi "${q.prompt}" mesti mempunyai teks amaran / peringatan.`,
+          };
+        }
+        if (!pm.quantityLabel || !pm.quantityLabel.trim()) {
+          return {
+            valid: false,
+            error: `Popup kebenaran awal bagi "${q.prompt}" mesti mempunyai label input kuantiti.`,
+          };
+        }
+        if (!pm.declarationQuestion || !pm.declarationQuestion.trim()) {
+          return {
+            valid: false,
+            error: `Popup kebenaran awal bagi "${q.prompt}" mesti mempunyai soalan pengakuan pemohon.`,
+          };
         }
       }
     }

@@ -22,6 +22,7 @@ import {
   getActiveRoomScreeningConfig,
   getActiveScreeningQuestions,
   getQuestionOptions,
+  getTriggeredPriorPermissionConfig,
   getVisibleFollowUps,
   validateScreeningResponses,
   buildBookingScreeningResponses
@@ -45,6 +46,7 @@ import { matchStaffByEmail } from '../utils/staff-matcher';
 import { verifyStaffCredentials, setStaffSessionPin, getStaffSessionPin, verifyAdminPin } from '../lib/firebase';
 import { INITIAL_STAFF_DATA } from '../data/staffData';
 import { ForgotPinHelp } from './ForgotPinHelp';
+import { PriorPermissionModal } from './PriorPermissionModal';
 import { 
   Building, 
   Calendar, 
@@ -227,20 +229,38 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   );
   const [screeningDrafts, setScreeningDrafts] = useState<ScreeningDraftMap>({});
   const [screeningErrors, setScreeningErrors] = useState<Record<string, string>>({});
+  const [activePermissionQuestionId, setActivePermissionQuestionId] = useState<string | null>(null);
 
   useEffect(() => {
     setScreeningDrafts({});
     setScreeningErrors({});
+    setActivePermissionQuestionId(null);
   }, [room.id]);
 
   const handleScreeningAnswerChange = (questionId: string, answer: string) => {
-    setScreeningDrafts((prev) => ({
-      ...prev,
-      [questionId]: {
-        answer,
-        followUps: prev[questionId]?.followUps || {},
-      },
-    }));
+    const targetQuestion = activeScreeningQuestions.find((q) => q.id === questionId);
+    const triggeredPriorModal = targetQuestion
+      ? getTriggeredPriorPermissionConfig(targetQuestion, answer)
+      : null;
+
+    setScreeningDrafts((prev) => {
+      const existingPrior = prev[questionId]?.priorPermission;
+      return {
+        ...prev,
+        [questionId]: {
+          answer,
+          followUps: prev[questionId]?.followUps || {},
+          ...(triggeredPriorModal
+            ? {
+                priorPermission: {
+                  quantity: existingPrior?.quantity || '',
+                  declared: false,
+                },
+              }
+            : {}),
+        },
+      };
+    });
     setScreeningErrors((prev) => {
       const next = { ...prev };
       delete next[questionId];
@@ -250,6 +270,34 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return next;
     });
     setVerificationError(null);
+
+    if (triggeredPriorModal) {
+      setActivePermissionQuestionId(questionId);
+    } else if (activePermissionQuestionId === questionId) {
+      setActivePermissionQuestionId(null);
+    }
+  };
+
+  const handleConfirmPriorPermission = (questionId: string, quantity: number) => {
+    setScreeningDrafts((prev) => ({
+      ...prev,
+      [questionId]: {
+        answer: prev[questionId]?.answer || '',
+        followUps: prev[questionId]?.followUps || {},
+        priorPermission: {
+          quantity: String(quantity),
+          declared: true,
+          declaredAt: new Date().toISOString(),
+        },
+      },
+    }));
+    setScreeningErrors((prev) => {
+      const next = { ...prev };
+      delete next[questionId];
+      return next;
+    });
+    setVerificationError(null);
+    setActivePermissionQuestionId(null);
   };
 
   const handleFollowUpChange = (questionId: string, fieldId: string, value: string) => {
@@ -261,6 +309,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           ...(prev[questionId]?.followUps || {}),
           [fieldId]: value,
         },
+        ...(prev[questionId]?.priorPermission
+          ? { priorPermission: prev[questionId]?.priorPermission }
+          : {}),
       },
     }));
     setScreeningErrors((prev) => {
@@ -274,13 +325,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Load active user profile on mount
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !activePermissionQuestionId) {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, activePermissionQuestionId]);
 
   useEffect(() => {
     const activeUser = getStoredActiveUser();
@@ -1326,6 +1377,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   const qError = screeningErrors[q.id];
                   const options = getQuestionOptions(q);
                   const visibleFollowUps = getVisibleFollowUps(q, currentAnswer);
+                  const triggeredPriorModal = getTriggeredPriorPermissionConfig(q, currentAnswer);
+                  const priorDraft = screeningDrafts[q.id]?.priorPermission;
 
                   return (
                     <div key={q.id} className="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5 shadow-2xs">
@@ -1401,6 +1454,50 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             </option>
                           ))}
                         </select>
+                      )}
+
+                      {/* Triggered Prior-Permission Popup Status Summary */}
+                      {triggeredPriorModal && (
+                        priorDraft?.declared ? (
+                          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-[11px] space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-extrabold text-emerald-900 flex items-center gap-1">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <span>Pengakuan &amp; Kuantiti Disahkan</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setActivePermissionQuestionId(q.id)}
+                                className="text-[10.5px] font-bold text-indigo-700 hover:underline cursor-pointer shrink-0"
+                              >
+                                Ubah / Buka Popup
+                              </button>
+                            </div>
+                            <div className="text-slate-700">
+                              <span className="text-slate-500">{triggeredPriorModal.quantityLabel}:</span>{' '}
+                              <strong className="text-slate-900">
+                                {priorDraft.quantity}
+                                {triggeredPriorModal.quantityUnit ? ` ${triggeredPriorModal.quantityUnit}` : ''}
+                              </strong>
+                            </div>
+                            <div className="text-emerald-800 font-medium">
+                              Pengakuan pemohon: {triggeredPriorModal.confirmButtonLabel || 'Sudah dan teruskan'}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-[11px] space-y-2">
+                            <p className="font-semibold text-amber-900 leading-relaxed">
+                              {triggeredPriorModal.warningText}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setActivePermissionQuestionId(q.id)}
+                              className="w-full py-2 px-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold rounded-lg transition cursor-pointer"
+                            >
+                              Lengkapkan Kuantiti &amp; Pengesahan
+                            </button>
+                          </div>
+                        )
                       )}
 
                       {qError && (
@@ -1527,6 +1624,38 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           </form>
         </div>
       </div>
+
+      {/* Conditional Prior-Permission Popup Modal */}
+      {(() => {
+        if (!activePermissionQuestionId || !activeScreeningConfig) return null;
+        const targetQ = activeScreeningQuestions.find((q) => q.id === activePermissionQuestionId);
+        if (!targetQ) return null;
+        const modalCfg = getTriggeredPriorPermissionConfig(
+          targetQ,
+          screeningDrafts[targetQ.id]?.answer
+        );
+        if (!modalCfg) return null;
+        const dateDisplayText =
+          isMultiDay && activeDates.length > 1
+            ? `${formatDateMalay(startDate)} – ${formatDateMalay(endDate)} (${activeDates.length} hari)`
+            : `${formatDateMalay(startDate || date)} (${getMalayDayOfWeek(startDate || date)})`;
+        return (
+          <PriorPermissionModal
+            room={room}
+            config={activeScreeningConfig}
+            question={targetQ}
+            modalConfig={modalCfg}
+            initialQuantity={screeningDrafts[targetQ.id]?.priorPermission?.quantity || ''}
+            dateDisplay={dateDisplayText}
+            timeDisplay={`${selectedStartTime} - ${selectedEndTime}`}
+            applicantName={applicantName}
+            purpose={purposeCategory}
+            notes={notes}
+            onConfirm={(qty) => handleConfirmPriorPermission(targetQ.id, qty)}
+            onCancel={() => setActivePermissionQuestionId(null)}
+          />
+        );
+      })()}
     </div>
   );
 };

@@ -92,6 +92,20 @@ export interface ScreeningFollowUpField {
   max?: number;
 }
 
+export interface PriorPermissionModalConfig {
+  enabled: boolean;
+  triggerOperator: ScreeningConditionOperator;
+  triggerValue: string;
+  warningText: string;
+  quantityLabel: string;
+  quantityUnit?: string;
+  quantityPlaceholder?: string;
+  picButtonLabel?: string;
+  declarationQuestion: string;
+  confirmButtonLabel?: string;
+  suppressPostBookingPicButton?: boolean;
+}
+
 export interface ScreeningQuestion {
   id: string;
   prompt: string;
@@ -103,6 +117,7 @@ export interface ScreeningQuestion {
   placeholder?: string;
   helperText?: string;
   followUpFields?: ScreeningFollowUpField[];
+  priorPermissionModal?: PriorPermissionModalConfig;
 }
 
 export type PicTriggerMode = 'ALWAYS_ON_BOOKING' | 'ANY_SCREENING_ANSWERED' | 'SPECIFIC_ANSWER';
@@ -138,12 +153,23 @@ export interface BookingScreeningFollowUpAnswer {
   value: string;
 }
 
+export interface BookingScreeningDeclaration {
+  declared: boolean;
+  declarationQuestion: string;
+  confirmLabel?: string;
+  declaredAt: string;
+}
+
 export interface BookingScreeningResponse {
   questionId: string;
   questionPrompt: string;
   answerType: ScreeningAnswerType;
   answer: string;
   followUps?: BookingScreeningFollowUpAnswer[];
+  requestedQuantity?: number;
+  quantityLabel?: string;
+  quantityUnit?: string;
+  selfDeclaration?: BookingScreeningDeclaration;
 }
 
 export interface BookingPicCommunicationInfo {
@@ -155,9 +181,16 @@ export interface BookingPicCommunicationInfo {
   triggeredAt?: string;
 }
 
+export interface ScreeningPriorPermissionDraft {
+  quantity: string;
+  declared: boolean;
+  declaredAt?: string;
+}
+
 export interface ScreeningDraftAnswer {
   answer: string;
   followUps: Record<string, string>;
+  priorPermission?: ScreeningPriorPermissionDraft;
 }
 
 export type ScreeningDraftMap = Record<string, ScreeningDraftAnswer>;
