@@ -665,74 +665,156 @@ export function resolveRoomScreeningSyncDecision(params: {
   return { source: 'cloud', configs: cloudConfigs };
 }
 
+function normalizeMigratedTerminologyText(text: string | undefined): string | undefined {
+  if (typeof text !== 'string') return text;
+  const trimmed = text.trim();
+  if (
+    trimmed === 'Menggunakan kerusi biru?' ||
+    trimmed === 'Adakah tempahan ini memerlukan penggunaan kerusi biru?'
+  ) {
+    return 'Memerlukan penggunaan meja biru?';
+  }
+  return text
+    .replace(/KERUSI BIRU/g, 'MEJA BIRU')
+    .replace(/Kerusi Biru/g, 'Meja Biru')
+    .replace(/kerusi biru/gi, 'meja biru')
+    .replace(/kerusi tambahan/gi, 'meja biru');
+}
+
 /**
- * Upgrade legacy room screening configurations saved prior to `priorPermissionModal` support.
- * Only hydrates questions where `priorPermissionModal === undefined` (respecting any explicit
- * admin `enabled: false` setting) and preserves admin-customized prompts and PIC details.
+ * Upgrade legacy room screening configurations saved prior to `priorPermissionModal` support
+ * and apply safe terminology corrections (e.g. Kerusi Biru -> Meja Biru) without altering
+ * historical booking snapshots or overwriting admin PIC details or unrelated rooms.
  */
 export function hydrateLegacyRoomScreeningConfigs(
   configs: RoomRequirementConfig[],
   seedConfigs: RoomRequirementConfig[] = []
 ): RoomRequirementConfig[] {
-  if (!Array.isArray(configs) || !Array.isArray(seedConfigs) || seedConfigs.length === 0) {
-    return Array.isArray(configs) ? configs : [];
+  if (!Array.isArray(configs)) {
+    return [];
   }
 
   return configs.map((cfg) => {
-    if (!cfg || !cfg.screeningEnabled || !Array.isArray(cfg.questions) || cfg.questions.length === 0) {
+    if (!cfg || !Array.isArray(cfg.questions)) {
       return cfg;
     }
 
-    const seedCfg = seedConfigs.find(
-      (s) => s && (s.roomId || '').trim().toUpperCase() === (cfg.roomId || '').trim().toUpperCase()
-    );
-    if (!seedCfg || !Array.isArray(seedCfg.questions)) {
-      return cfg;
-    }
+    const seedCfg = Array.isArray(seedConfigs)
+      ? seedConfigs.find(
+          (s) => s && (s.roomId || '').trim().toUpperCase() === (cfg.roomId || '').trim().toUpperCase()
+        )
+      : undefined;
 
     let changed = false;
+
     const nextQuestions = cfg.questions.map((q) => {
-      if (!q || q.priorPermissionModal !== undefined) {
-        return q;
-      }
+      if (!q) return q;
 
-      const seedQ = seedCfg.questions.find((sq) => sq && sq.id === q.id);
-      const seedModal = seedQ?.priorPermissionModal;
-      if (!seedModal || !seedModal.enabled) {
-        return q;
-      }
+      const seedQ = seedCfg?.questions?.find((sq) => sq && sq.id === q.id);
+      let updatedQ = q;
 
-      // Ensure trigger value remains compatible with the question's configured options
-      if (seedModal.triggerOperator !== 'NOT_EMPTY') {
-        const opts = getQuestionOptions(q);
-        const expected = (seedModal.triggerValue || '').trim().toLowerCase();
-        if (opts.length > 0 && expected && !opts.some((o) => o.trim().toLowerCase() === expected)) {
-          return q;
+      // 1. Hydrate missing priorPermissionModal on legacy pre-popup configs
+      if (q.priorPermissionModal === undefined && cfg.screeningEnabled) {
+        const seedModal = seedQ?.priorPermissionModal;
+        if (seedModal && seedModal.enabled) {
+          let compatible = true;
+          if (seedModal.triggerOperator !== 'NOT_EMPTY') {
+            const opts = getQuestionOptions(q);
+            const expected = (seedModal.triggerValue || '').trim().toLowerCase();
+            if (opts.length > 0 && expected && !opts.some((o) => o.trim().toLowerCase() === expected)) {
+              compatible = false;
+            }
+          }
+          if (compatible) {
+            changed = true;
+            const nextFollowUps = Array.isArray(q.followUpFields)
+              ? q.followUpFields.filter((f) => {
+                  if (!f) return false;
+                  const sameTriggerOp =
+                    (f.triggerOperator || 'EQUALS') === (seedModal.triggerOperator || 'EQUALS');
+                  const sameTriggerVal =
+                    (f.triggerValue || '').trim().toLowerCase() ===
+                    (seedModal.triggerValue || '').trim().toLowerCase();
+                  return !(f.inputType === 'NUMBER' && sameTriggerOp && sameTriggerVal);
+                })
+              : q.followUpFields;
+
+            updatedQ = {
+              ...updatedQ,
+              followUpFields: nextFollowUps,
+              priorPermissionModal: { ...seedModal },
+            };
+          }
         }
       }
 
-      changed = true;
-      const hydratedModal: PriorPermissionModalConfig = { ...seedModal };
-
-      // Strip legacy inline numeric follow-up on the exact same trigger so quantity isn't requested twice
-      const nextFollowUps = Array.isArray(q.followUpFields)
-        ? q.followUpFields.filter((f) => {
-            if (!f) return false;
-            const sameTriggerOp =
-              (f.triggerOperator || 'EQUALS') === (seedModal.triggerOperator || 'EQUALS');
-            const sameTriggerVal =
-              (f.triggerValue || '').trim().toLowerCase() ===
-              (seedModal.triggerValue || '').trim().toLowerCase();
-            return !(f.inputType === 'NUMBER' && sameTriggerOp && sameTriggerVal);
+      // 2. Apply targeted terminology correction (Kerusi Biru -> Meja Biru)
+      const nextPrompt = normalizeMigratedTerminologyText(updatedQ.prompt) || '';
+      const nextHelper = normalizeMigratedTerminologyText(updatedQ.helperText);
+      const nextFollowUpFields = Array.isArray(updatedQ.followUpFields)
+        ? updatedQ.followUpFields.map((f) => {
+            if (!f) return f;
+            const nextLabel = normalizeMigratedTerminologyText(f.label) || '';
+            const nextFHelper = normalizeMigratedTerminologyText(f.helperText);
+            if (nextLabel !== f.label || nextFHelper !== f.helperText) {
+              changed = true;
+              return {
+                ...f,
+                label: nextLabel,
+                ...(nextFHelper !== undefined ? { helperText: nextFHelper } : {}),
+              };
+            }
+            return f;
           })
-        : q.followUpFields;
+        : updatedQ.followUpFields;
+
+      let nextPriorModal = updatedQ.priorPermissionModal;
+      if (nextPriorModal) {
+        const nextWarn = normalizeMigratedTerminologyText(nextPriorModal.warningText) || '';
+        const nextQtyLabel = normalizeMigratedTerminologyText(nextPriorModal.quantityLabel) || '';
+        let nextDeclQ = normalizeMigratedTerminologyText(nextPriorModal.declarationQuestion) || '';
+        if (
+          seedQ?.priorPermissionModal?.declarationQuestion &&
+          nextDeclQ.trim() === 'Adakah anda telah mendapatkan kebenaran UPPK?'
+        ) {
+          nextDeclQ = seedQ.priorPermissionModal.declarationQuestion;
+        }
+        if (
+          nextWarn !== nextPriorModal.warningText ||
+          nextQtyLabel !== nextPriorModal.quantityLabel ||
+          nextDeclQ !== nextPriorModal.declarationQuestion
+        ) {
+          changed = true;
+          nextPriorModal = {
+            ...nextPriorModal,
+            warningText: nextWarn,
+            quantityLabel: nextQtyLabel,
+            declarationQuestion: nextDeclQ,
+          };
+        }
+      }
+
+      if (nextPrompt !== updatedQ.prompt || nextHelper !== updatedQ.helperText) {
+        changed = true;
+      }
 
       return {
-        ...q,
-        followUpFields: nextFollowUps,
-        priorPermissionModal: hydratedModal,
+        ...updatedQ,
+        prompt: nextPrompt,
+        ...(nextHelper !== undefined ? { helperText: nextHelper } : {}),
+        ...(nextFollowUpFields !== undefined ? { followUpFields: nextFollowUpFields } : {}),
+        ...(nextPriorModal !== undefined ? { priorPermissionModal: nextPriorModal } : {}),
       };
     });
+
+    let nextPic = cfg.picCommunication;
+    if (nextPic?.messageTemplate) {
+      const nextTpl = normalizeMigratedTerminologyText(nextPic.messageTemplate) || '';
+      if (nextTpl !== nextPic.messageTemplate) {
+        changed = true;
+        nextPic = { ...nextPic, messageTemplate: nextTpl };
+      }
+    }
 
     if (!changed) {
       return cfg;
@@ -741,6 +823,7 @@ export function hydrateLegacyRoomScreeningConfigs(
     return {
       ...cfg,
       questions: nextQuestions,
+      picCommunication: nextPic,
     };
   });
 }

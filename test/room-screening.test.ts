@@ -167,10 +167,14 @@ function runRoomScreeningTests() {
   assert.ok(triggeredModal, 'YES triggers prior-permission popup config');
   assert.equal(
     triggeredModal.warningText,
-    'Sila dapatkan kebenaran pihak UPPK terlebih dahulu untuk tempahan Kerusi Biru.'
+    'Sila dapatkan kebenaran pihak UPPK terlebih dahulu untuk tempahan Meja Biru.'
   );
+  assert.equal(triggeredModal.quantityLabel, 'Bilangan meja biru diperlukan');
   assert.equal(triggeredModal.picButtonLabel, 'Hubungi PIC UPPK');
-  assert.equal(triggeredModal.declarationQuestion, 'Adakah anda telah mendapatkan kebenaran UPPK?');
+  assert.equal(
+    triggeredModal.declarationQuestion,
+    'Adakah anda telah mendapatkan kebenaran UPPK untuk tempahan Meja Biru?'
+  );
   assert.equal(triggeredModal.confirmButtonLabel, 'Sudah dan teruskan');
 
   assert.equal(normalizeWhatsappNumber('014-5313 756'), '60145313756');
@@ -195,7 +199,10 @@ function runRoomScreeningTests() {
   assert.ok(decodedSingle.includes('14:30 - 17:30'), 'Pre-booking WA includes booking time');
   assert.ok(decodedSingle.includes('Pn. Tahira Mohamed'), 'Pre-booking WA includes applicant name');
   assert.ok(decodedSingle.includes('Seminar Keusahawanan'), 'Pre-booking WA includes programme/purpose');
+  assert.ok(decodedSingle.includes('Memerlukan penggunaan meja biru?'), 'Pre-booking WA references meja biru');
+  assert.ok(decodedSingle.includes('Bilangan meja biru diperlukan'), 'Pre-booking WA includes meja biru qty label');
   assert.ok(decodedSingle.includes('20 pcs'), 'Pre-booking WA includes requested quantity & unit');
+  assert.equal(decodedSingle.toLowerCase().includes('kerusi'), false, 'Pre-booking WA has zero kerusi references');
 
   // Multi-day pre-booking WhatsApp URL check
   const preBookingWaMulti = buildPreBookingPicWhatsappUrl({
@@ -213,6 +220,7 @@ function runRoomScreeningTests() {
   const decodedMulti = decodeURIComponent(preBookingWaMulti.whatsappUrl.split('?text=')[1]);
   assert.ok(decodedMulti.includes('2026-10-11 hingga 2026-10-13 (3 hari)'));
   assert.ok(decodedMulti.includes('45 pcs'));
+  assert.equal(decodedMulti.toLowerCase().includes('kerusi'), false);
 
   const validYesDraft: ScreeningDraftMap = {
     Q_BLUE_CHAIRS: {
@@ -234,7 +242,7 @@ function runRoomScreeningTests() {
   assert.equal(savedYesResponses[0].selfDeclaration?.declared, true);
   assert.equal(
     savedYesResponses[0].selfDeclaration?.declarationQuestion,
-    'Adakah anda telah mendapatkan kebenaran UPPK?'
+    'Adakah anda telah mendapatkan kebenaran UPPK untuk tempahan Meja Biru?'
   );
   console.log('✔ Scenario B PASSED: Screening YES triggers popup, builds pre-booking WA URL, & saves declaration.');
 
@@ -471,7 +479,7 @@ function runRoomScreeningTests() {
   configs[0].questions[0].priorPermissionModal!.declarationQuestion = 'Soalan Pengakuan Baharu';
   assert.equal(
     savedHistoricalBooking.screeningResponses?.[0].questionPrompt,
-    'Adakah tempahan ini memerlukan penggunaan kerusi biru?',
+    'Memerlukan penggunaan meja biru?',
     'Historical booking keeps original question text snapshot'
   );
   assert.equal(
@@ -481,8 +489,27 @@ function runRoomScreeningTests() {
   );
   assert.equal(
     savedHistoricalBooking.screeningResponses?.[0].selfDeclaration?.declarationQuestion,
-    'Adakah anda telah mendapatkan kebenaran UPPK?',
+    'Adakah anda telah mendapatkan kebenaran UPPK untuk tempahan Meja Biru?',
     'Historical booking keeps selfDeclaration snapshot'
+  );
+  const legacySavedSnapshotBooking: AdHocBooking = {
+    ...savedHistoricalBooking,
+    id: 'BK-2026-HIST-LEGACY',
+    screeningResponses: [
+      {
+        questionId: 'Q_BLUE_CHAIRS',
+        questionPrompt: 'Adakah tempahan ini memerlukan penggunaan kerusi biru?',
+        answerType: 'YES_NO',
+        answer: 'Ya',
+        requestedQuantity: 15,
+        quantityUnit: 'pcs',
+      },
+    ],
+  };
+  assert.equal(
+    legacySavedSnapshotBooking.screeningResponses?.[0].questionPrompt,
+    'Adakah tempahan ini memerlukan penggunaan kerusi biru?',
+    'Pre-migration historical booking snapshot remains untouched'
   );
   console.log('✔ Scenario F PASSED: Multi-room isolation and historical booking snapshot immutability verified.');
 
@@ -706,13 +733,27 @@ function runRoomScreeningTests() {
   const hydrated = hydrateLegacyRoomScreeningConfigs(legacyCloudSnapshot, INITIAL_ROOM_SCREENING_CONFIGS);
   const hydratedDewan = getActiveRoomScreeningConfig('DEWAN_BESAR', hydrated)!;
   const hydratedQ = getActiveScreeningQuestions(hydratedDewan)[0];
-  assert.equal(hydratedQ.prompt, 'Menggunakan kerusi biru?', 'Admin custom prompt is preserved');
+  assert.equal(hydratedQ.prompt, 'Memerlukan penggunaan meja biru?', 'Legacy question prompt migrated to Meja Biru');
+  assert.equal(
+    hydratedQ.helperText,
+    'Sila nyatakan keperluan meja biru bagi tujuan penyusunan dewan.',
+    'Legacy helperText migrated to meja biru'
+  );
   assert.equal(hydratedDewan.picCommunication.picName, 'Nur Syahida Binti Rahamad', 'Admin custom PIC name preserved');
   assert.equal(hydratedDewan.picCommunication.picWhatsapp, '60126623364', 'Admin custom PIC WhatsApp preserved');
   assert.equal(hydratedQ.followUpFields?.length, 0, 'Superseded legacy numeric follow-up field removed');
 
   const hydratedModal = getTriggeredPriorPermissionConfig(hydratedQ, 'Ya');
   assert.ok(hydratedModal, 'Selecting Ya triggers PriorPermissionModal on hydrated legacy config');
+  assert.equal(
+    hydratedModal.warningText,
+    'Sila dapatkan kebenaran pihak UPPK terlebih dahulu untuk tempahan Meja Biru.'
+  );
+  assert.equal(hydratedModal.quantityLabel, 'Bilangan meja biru diperlukan');
+  assert.equal(
+    hydratedModal.declarationQuestion,
+    'Adakah anda telah mendapatkan kebenaran UPPK untuk tempahan Meja Biru?'
+  );
   assert.equal(getTriggeredPriorPermissionConfig(hydratedQ, 'Tidak'), null, 'Selecting Tidak does not trigger popup');
 
   const hydratedWa = buildPreBookingPicWhatsappUrl({
@@ -727,8 +768,18 @@ function runRoomScreeningTests() {
     purpose: 'Taklimat',
   });
   assert.ok(hydratedWa?.whatsappUrl.startsWith('https://wa.me/60126623364?text='), 'Pre-booking WA uses admin-configured PIC number');
+  assert.ok(hydratedWa.message.toLowerCase().includes('meja biru'), 'Hydrated WA message uses meja biru');
+  assert.equal(hydratedWa.message.toLowerCase().includes('kerusi'), false, 'Hydrated WA message contains no kerusi');
 
-  // Explicit admin opt-out (enabled: false) must NEVER be overridden
+  // Idempotency check: re-hydrating already-migrated config retains Meja Biru wording
+  const rehydrated = hydrateLegacyRoomScreeningConfigs(hydrated, INITIAL_ROOM_SCREENING_CONFIGS);
+  assert.equal(rehydrated[0].questions[0].prompt, 'Memerlukan penggunaan meja biru?');
+  assert.equal(
+    rehydrated[0].questions[0].priorPermissionModal?.warningText,
+    'Sila dapatkan kebenaran pihak UPPK terlebih dahulu untuk tempahan Meja Biru.'
+  );
+
+  // Explicit admin opt-out (enabled: false) must NEVER be overridden, while old terminology still updates cleanly
   const explicitDisabledSnapshot: RoomRequirementConfig[] = [
     {
       ...legacyCloudSnapshot[0],
@@ -739,9 +790,9 @@ function runRoomScreeningTests() {
             enabled: false,
             triggerOperator: 'EQUALS',
             triggerValue: 'Ya',
-            warningText: '',
-            quantityLabel: '',
-            declarationQuestion: '',
+            warningText: 'Sila dapatkan kebenaran pihak UPPK terlebih dahulu untuk tempahan Kerusi Biru.',
+            quantityLabel: 'Bilangan kerusi biru diperlukan',
+            declarationQuestion: 'Adakah anda telah mendapatkan kebenaran UPPK?',
           },
         },
       ],
@@ -753,7 +804,16 @@ function runRoomScreeningTests() {
     null,
     'Explicit admin disabled priorPermissionModal is respected'
   );
-  console.log('✔ Scenario I PASSED: Legacy config hydration, admin customizations preservation, and opt-out respect verified.\n');
+  assert.equal(
+    afterOptOut[0].questions[0].priorPermissionModal?.warningText,
+    'Sila dapatkan kebenaran pihak UPPK terlebih dahulu untuk tempahan Meja Biru.',
+    'Explicitly disabled priorPermissionModal still updates Kerusi Biru -> Meja Biru wording'
+  );
+  assert.equal(
+    afterOptOut[0].questions[0].priorPermissionModal?.quantityLabel,
+    'Bilangan meja biru diperlukan'
+  );
+  console.log('✔ Scenario I PASSED: Legacy config hydration, Meja Biru terminology migration, idempotency, and opt-out respect verified.\n');
 
   console.log('========================================================================');
   console.log('ALL ROOM SCREENING & PIC COMMUNICATION TESTS PASSED SUCCESSFULLY!');

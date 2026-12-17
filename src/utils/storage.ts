@@ -591,7 +591,8 @@ export function getStoredRoomScreeningConfigs(): RoomRequirementConfig[] {
           if (
             cfg &&
             cfg.updatedBy === 'Sistem Awal' &&
-            cfg.updatedAt === '2026-01-01T00:00:00.000Z'
+            (cfg.updatedAt === '2026-01-01T00:00:00.000Z' ||
+              cfg.updatedAt === '2026-06-01T00:00:00.000Z')
           ) {
             const seedMatch = INITIAL_ROOM_SCREENING_CONFIGS.find(
               (s) => s.roomId.toUpperCase() === (cfg.roomId || '').toUpperCase()
@@ -600,7 +601,13 @@ export function getStoredRoomScreeningConfigs(): RoomRequirementConfig[] {
           }
           return cfg;
         });
-        return hydrateLegacyRoomScreeningConfigs(upgraded, INITIAL_ROOM_SCREENING_CONFIGS);
+        const migrated = hydrateLegacyRoomScreeningConfigs(upgraded, INITIAL_ROOM_SCREENING_CONFIGS);
+        if (JSON.stringify(migrated) !== data) {
+          try {
+            localStorage.setItem(ROOM_SCREENING_CONFIGS_KEY, JSON.stringify(migrated));
+          } catch {}
+        }
+        return migrated;
       }
     }
     return isCustomized ? [] : INITIAL_ROOM_SCREENING_CONFIGS;
